@@ -67,6 +67,8 @@ LAYOUT = {
     "drivers/storage/kexahci.inf": "drivers/storage/ahci/kexahci.inf",
     "drivers/storage/kexnvme.mpd": "kexstor:kexnvme.mpd",
     "drivers/storage/kexnvme.inf": "drivers/storage/nvme/kexnvme.inf",
+    "drivers/storage/kexsdhc.mpd": "kexstor:kexsdhc.mpd",
+    "drivers/storage/kexsdhc.inf": "drivers/storage/sdhc/kexsdhc.inf",
     "drivers/usb2/kexehci.inf": "drivers/usb/ehci/kexehci.inf",
     "input/kexpad/kexpad.inf": "input/kexpad/kexpad.inf",
     "drivers/chipset/kexchip.inf": "drivers/chipset/kexchip.inf",

@@ -1,0 +1,46 @@
+; kexsdhc.inf - KernelExEx SD card reader driver for Windows 98 SE / ME
+; SD host controllers (PCI class 08 05 00/01): Ricoh, O2Micro, JMicron, TI, Intel and others.
+[Version]
+Signature="$CHICAGO$"
+Class=SCSIAdapter
+ClassGUID={4D36E97B-E325-11CE-BFC1-08002BE10318}
+Provider=%KEX%
+DriverVer=11/24/2026, 1.0.0.0
+
+[Manufacturer]
+%KEX%=Models
+
+[Models]
+%ricoh%=KexSdhc,PCI\VEN_1180&DEV_E822
+%ricoh%=KexSdhc,PCI\VEN_1180&DEV_E823
+%ricoh%=KexSdhc,PCI\VEN_1180&DEV_0822
+%sdhc%=KexSdhc,PCI\CC_080501
+%sdhc%=KexSdhc,PCI\CC_080500
+%qemu%=KexSdhc,PCI\VEN_1B36&DEV_0007
+
+[KexSdhc]
+CopyFiles=KexSdhc.CopyFiles
+AddReg=KexSdhc.AddReg
+
+[KexSdhc.AddReg]
+HKR,,DevLoader,,*IOS
+HKR,,DontLoadIfConflict,,"Y"
+HKR,,PortDriver,,kexsdhc.mpd
+
+[KexSdhc.CopyFiles]
+kexsdhc.mpd
+
+[DestinationDirs]
+KexSdhc.CopyFiles=12
+
+[SourceDisksNames]
+1="KernelExEx SD card reader driver",,0
+
+[SourceDisksFiles]
+kexsdhc.mpd=1
+
+[Strings]
+KEX="KernelExEx"
+ricoh="Ricoh SD card reader (KernelExEx)"
+sdhc="SD card reader (KernelExEx)"
+qemu="QEMU SD card reader (KernelExEx)"

@@ -666,6 +666,7 @@ LangString DESC_GRPWIFI ${LANG_ENGLISH} "Wi-Fi with WPA2 for USB adapters, with 
 LangString DESC_GRPVM ${LANG_ENGLISH} "For running Windows 98 in a virtual machine."
 LangString DESC_KEXVIO ${LANG_ENGLISH} "The virtio network adapter of QEMU/KVM, Proxmox and VirtualBox (virtio-net): faster than an emulated network card. OpenBSD's vio driver."
 LangString DESC_KEXAHCI ${LANG_ENGLISH} "SATA hard disks, SSDs and DVD drives on boards whose SATA controller is in AHCI mode (most boards since 2008; Windows 98 does not see those disks at all). Not needed when the BIOS has the controller in IDE mode."
+LangString DESC_KEXSDHC ${LANG_ENGLISH} "Built-in SD card readers (Ricoh, O2Micro, JMicron, TI, Intel and other standard SD host controllers, such as the Latitude E6510's): SD, SDHC and SDXC cards appear as a removable drive. Not MMC cards, not USB card readers (those use USB mass storage)."
 LangString DESC_KEXNVME ${LANG_ENGLISH} "NVMe SSDs: M.2 NVMe drives and PCIe SSD cards (Windows 98 does not see them at all). For a second drive: booting Windows 98 from an NVMe SSD needs a BIOS that can boot from it."
 LangString DESC_KEXACPI ${LANG_ENGLISH} "For laptops: shows the battery's charge and time left on the taskbar, warns when it runs low, and can shut down when it is nearly empty or turn the screen off when the lid closes. For laptops whose battery Windows 98 cannot read (most from 2005 on). Not needed on a desktop."
 LangString DESC_KEXTOUCH ${LANG_ENGLISH} "For laptops: ALPS touchpads get tap-to-click, two-finger and edge scrolling; TrackPoints scroll with the middle button; other PS/2 mice get the wheel. Replaces the standard PS/2 mouse driver (uninstalling puts it back). Settings in the Start menu."
@@ -786,6 +787,18 @@ Section /o "NVMe SSDs (M.2, PCIe)" SECKEXNVME
   !insertmacro KexDevicePath "$INSTDIR\drivers\storage"
   WriteRegStr HKLM "Software\KernelEx\Components" "KexNvme" "1"
   !insertmacro KexInfOther_kexnvme
+SectionEnd
+
+Section /o "SD card readers (built-in, PCI)" SECKEXSDHC
+  SectionIn 2
+  ;an NT SCSI miniport for SCSIPORT, as NVMe: the card is a removable disk
+  SetOutPath "$INSTDIR\drivers\storage"
+  File "drivers\storage\kexsdhc.mpd"
+  File "drivers\storage\kexsdhc.inf"
+  SetOutPath "$INSTDIR"
+  !insertmacro KexDevicePath "$INSTDIR\drivers\storage"
+  WriteRegStr HKLM "Software\KernelEx\Components" "KexSdhc" "1"
+  !insertmacro KexInfOther_kexsdhc
 SectionEnd
 
 Section /o "USB 2.0 speed" SECKEXEHCI
@@ -1521,6 +1534,7 @@ SectionEnd
   !insertmacro MUI_DESCRIPTION_TEXT ${SECKEXATA} $(DESC_KEXATA)
   !insertmacro MUI_DESCRIPTION_TEXT ${SECKEXAHCI} $(DESC_KEXAHCI)
   !insertmacro MUI_DESCRIPTION_TEXT ${SECKEXNVME} $(DESC_KEXNVME)
+  !insertmacro MUI_DESCRIPTION_TEXT ${SECKEXSDHC} $(DESC_KEXSDHC)
   !insertmacro MUI_DESCRIPTION_TEXT ${SECKEXEM} $(DESC_KEXEM)
   !insertmacro MUI_DESCRIPTION_TEXT ${SECKEXATHN} $(DESC_KEXATHN)
   !insertmacro MUI_DESCRIPTION_TEXT ${SECKEXRL} $(DESC_KEXRL)
@@ -1727,6 +1741,14 @@ Section "Uninstall"
     Delete "$INSTDIR\drivers\storage\kexnvme.inf"
     RMDir "$INSTDIR\drivers\storage"
   un_kexnvme_done:
+  ReadRegStr $0 HKLM "Software\KernelEx\Components" "KexSdhc"
+  StrCmp $0 "1" 0 un_kexsdhc_done
+    !insertmacro un.KexInfOther_kexsdhc
+    Delete /REBOOTOK "$SYSDIR\IOSUBSYS\kexsdhc.mpd"
+    Delete "$INSTDIR\drivers\storage\kexsdhc.mpd"
+    Delete "$INSTDIR\drivers\storage\kexsdhc.inf"
+    RMDir "$INSTDIR\drivers\storage"
+  un_kexsdhc_done:
   ReadRegStr $0 HKLM "Software\KernelEx\Components" "KexChip"
   StrCmp $0 "1" 0 un_kexchip_done
     ReadRegStr $0 HKLM "${DEVPATH_KEY}" "DevicePath"
@@ -2144,6 +2166,11 @@ Function KexFindHardware
   StrCmp $R9 1 0 kfh_nonvme
     !insertmacro KexMarkFound ${SECKEXNVME}
   kfh_nonvme:
+  Push "CC_0805"
+  Call KexPciClass
+  StrCmp $R9 1 0 kfh_nosdhc
+    !insertmacro KexMarkFound ${SECKEXSDHC}
+  kfh_nosdhc:
   Push "CC_0401"
   Call KexPciClass
   StrCmp $R9 1 0 kfh_3

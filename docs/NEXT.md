@@ -74,7 +74,10 @@ From Dell's setup guide and reviews (to confirm with kexinfo on the machine):
     files (drv=, DevLoader, NTMPDriver) to confirm.
 - Wi-Fi is an Atheros AR9285 168C:002B (an HP card): OpenBSD athn(4), ISC, PCI part
   needs no firmware. This replaces the Intel 6200 plan.
-- Ricoh R5U822 SD host 1180:E822 (SDHCI, class 0805): a storage driver; QEMU has sdhci-pci.
+- Ricoh R5U822 SD host 1180:E822 (SDHCI, class 0805): kexsdhc.mpd (build 32), tested
+  in QEMU (tests/storage/sdtest.py: reads and writes compared); Ricoh quirks from
+  Linux's facts (33 MHz, 3.3 V, SDMA). Needs the E6510 to confirm.
+- Atheros AR9285: kexathn.sys (build 31), not yet tested anywhere.
 - SMBus 3B30 and thermal 3B32: no driver needed (could get a null INF to clear the marks).
 - Touchpad: ALPS v3 Pinnacle + stick detected, but 0 bytes received after set-up.
   kextouch now turns on the 8042 aux interrupt (command byte bit 1) after set-up and

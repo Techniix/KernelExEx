@@ -74,6 +74,17 @@ CASES = {
         "wait": 150,
         "play": False,
     },
+    "sdhc": {
+        "what": "kexsdhc.mpd on QEMU's sdhci-pci with a 64 MB FAT16 card (/tmp/sdtest/sd.img)",
+        "qemu": ["-device", "sdhci-pci", "-drive", "if=none,id=sdcard,file=/tmp/sdtest/sd.img,format=raw",
+                 "-device", "sd-card,drive=sdcard"],
+        "files": ["{sys:kexsdhc.mpd}", str(ROOT / "drivers/storage/sdhc/kexsdhc.inf")],
+        "extra_ret": 1,
+        "expect": [r"kexsdhc: SD host 1b36:7", r"kexsdhc: card .*: SD.*, 64 MB, 4-bit bus", r"kexsdhc: interrupts on"],
+        "forbid": [r"kexsdhc: .*(error|timed out|did not come up|busy)"],
+        "wait": 150,
+        "play": False,
+    },
     "ne2k-control": {
         "what": "control: an NE2000 PCI card with Windows' own driver (detect, install, restart)",
         "nic": "user,model=ne2k_pci",
@@ -262,6 +273,9 @@ def main():
             vm.type("C:\\KEXDRV")
             vm.key("ret", 8)
             vm.key("ret", 1)
+            for _ in range(case.get("extra_ret", 0)):
+                # a slower driver search: "ready to install" comes after the Enter above
+                vm.key("ret", 10)
         time.sleep(case["wait"])
         vm.shot(work / "end.png")
         if case.get("play"):
