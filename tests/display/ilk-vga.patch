@@ -1,0 +1,198 @@
+diff --git a/hw/display/vga-pci.c b/hw/display/vga-pci.c
+index 8559d7a..e333b6f 100644
+--- a/hw/display/vga-pci.c
++++ b/hw/display/vga-pci.c
+@@ -418,8 +418,131 @@ static const TypeInfo secondary_info = {
+     .secure        = true,
+ };
+ 
++
++/*
++ * ilk-vga (KernelExEx test device): the standard VGA as an Intel Ironlake
++ * laptop sees a VESA driver: PCI 8086:0046, a 1 MB display register BAR
++ * (BAR2 here; BAR0 stays the frame buffer for SeaVGABIOS) with an LVDS
++ * panel of panel-w x panel-h on pipe A. The pipe source size and the
++ * plane stride read back what the VBE (DISPI) mode shows; a write of the
++ * plane surface address shows the frame buffer at the written source size
++ * and stride, as the real plane does.
++ */
++#define ILK_MMIO_SIZE 0x100000
++typedef struct ILKVGAState {
++    PCIVGAState pv;
++    MemoryRegion regs;
++    uint32_t r[ILK_MMIO_SIZE / 4];
++    uint32_t panel_w, panel_h;
++} ILKVGAState;
++
++#define ILK_PIPESRC   0x6001C
++#define ILK_DSPSTRIDE 0x70188
++#define ILK_DSPSURF   0x7019C
++
++static uint64_t ilk_read(void *opaque, hwaddr addr, unsigned size)
++{
++    ILKVGAState *d = opaque;
++    VGACommonState *s = &d->pv.vga;
++    bool vbe = s->vbe_regs[VBE_DISPI_INDEX_ENABLE] & VBE_DISPI_ENABLED;
++    addr &= ~3;
++    switch (addr) {
++    case 0xE1180: return 0x80000000;                          /* PCH_LVDS: on, pipe A */
++    case 0x70008: return 0x80000000;                          /* PIPECONF A */
++    case 0x60000: return ((d->panel_w + 160 - 1) << 16) | (d->panel_w - 1);   /* HTOTAL A */
++    case 0x6000C: return ((d->panel_h + 22 - 1) << 16) | (d->panel_h - 1);    /* VTOTAL A */
++    case 0x70180: return 0x80000000 | d->r[addr / 4];         /* DSPCNTR A */
++    case ILK_PIPESRC:
++        if (vbe) {
++            return ((uint32_t)(s->vbe_regs[VBE_DISPI_INDEX_XRES] - 1) << 16) |
++                   (s->vbe_regs[VBE_DISPI_INDEX_YRES] - 1);
++        }
++        break;
++    case ILK_DSPSTRIDE:
++        if (vbe) {
++            return s->vbe_line_offset;
++        }
++        break;
++    }
++    return d->r[addr / 4];
++}
++
++static void ilk_write(void *opaque, hwaddr addr, uint64_t val, unsigned size)
++{
++    ILKVGAState *d = opaque;
++    VGACommonState *s = &d->pv.vga;
++    addr &= ~3;
++    d->r[addr / 4] = val;
++    if (addr == ILK_DSPSURF && (s->vbe_regs[VBE_DISPI_INDEX_ENABLE] & VBE_DISPI_ENABLED)) {
++        uint32_t src = d->r[ILK_PIPESRC / 4], stride = d->r[ILK_DSPSTRIDE / 4];
++        unsigned bpp = s->vbe_regs[VBE_DISPI_INDEX_BPP] == 15 ? 16 : s->vbe_regs[VBE_DISPI_INDEX_BPP];
++        if (src && stride && bpp >= 8) {
++            s->vbe_regs[VBE_DISPI_INDEX_XRES] = (src >> 16) + 1;
++            s->vbe_regs[VBE_DISPI_INDEX_YRES] = (src & 0xFFFF) + 1;
++            s->vbe_regs[VBE_DISPI_INDEX_VIRT_WIDTH] = stride * 8 / bpp;
++            s->vbe_regs[VBE_DISPI_INDEX_X_OFFSET] = 0;
++            s->vbe_regs[VBE_DISPI_INDEX_Y_OFFSET] = 0;
++            s->vbe_line_offset = stride;
++            /* the plane's linear offset (DSPLINOFF) is the display start */
++            s->vbe_start_addr = (d->r[0x70184 / 4] + (val & ~0xFFFu)) / 4;
++            s->graphic_mode = -1;     /* full redraw */
++        }
++    }
++}
++
++static const MemoryRegionOps ilk_ops = {
++    .read = ilk_read,
++    .write = ilk_write,
++    .endianness = DEVICE_LITTLE_ENDIAN,
++    .valid = { .min_access_size = 4, .max_access_size = 4 },
++};
++
++static void ilk_vga_realize(PCIDevice *dev, Error **errp)
++{
++    ILKVGAState *d = (ILKVGAState *)dev;
++    VGACommonState *s = &d->pv.vga;
++
++    if (!vga_common_init(s, OBJECT(dev), errp)) {
++        return;
++    }
++    vga_init(s, OBJECT(dev), pci_address_space(dev), pci_address_space_io(dev), true);
++    s->con = qemu_graphic_console_create(DEVICE(dev), 0, s->hw_ops, s);
++    s->vbe_no_cga = true;
++    pci_register_bar(dev, 0, PCI_BASE_ADDRESS_MEM_PREFETCH, &s->vram);
++    memory_region_init_io(&d->regs, OBJECT(dev), &ilk_ops, d, "ilk.regs", ILK_MMIO_SIZE);
++    pci_register_bar(dev, 2, PCI_BASE_ADDRESS_SPACE_MEMORY, &d->regs);
++}
++
++static const Property ilk_vga_properties[] = {
++    DEFINE_PROP_UINT32("vgamem_mb", ILKVGAState, pv.vga.vram_size_mb, 16),
++    DEFINE_PROP_UINT32("panel-w", ILKVGAState, panel_w, 1366),
++    DEFINE_PROP_UINT32("panel-h", ILKVGAState, panel_h, 768),
++};
++
++static void ilk_vga_class_init(ObjectClass *klass, const void *data)
++{
++    DeviceClass *dc = DEVICE_CLASS(klass);
++    PCIDeviceClass *k = PCI_DEVICE_CLASS(klass);
++
++    k->realize = ilk_vga_realize;
++    k->romfile = "vgabios-ilk.bin";
++    k->vendor_id = 0x8086;
++    k->device_id = 0x0046;
++    k->class_id = PCI_CLASS_DISPLAY_VGA;
++    device_class_set_props(dc, ilk_vga_properties);
++    dc->hotpluggable = false;
++}
++
++static const TypeInfo ilk_vga_info = {
++    .name          = "ilk-vga",
++    .parent        = TYPE_PCI_VGA,
++    .instance_size = sizeof(ILKVGAState),
++    .class_init    = ilk_vga_class_init,
++};
++
+ static void vga_register_types(void)
+ {
++    type_register_static(&ilk_vga_info);
+     type_register_static(&vga_pci_type_info);
+     type_register_static(&vga_info);
+     type_register_static(&secondary_info);
+diff --git a/hw/display/vga.c b/hw/display/vga.c
+index b9b8c52..1cfdd96 100644
+--- a/hw/display/vga.c
++++ b/hw/display/vga.c
+@@ -1533,6 +1533,11 @@ static void vga_draw_graphic(VGACommonState *s, int full_update)
+         /* XXX: is it correct ? */
+         multi_scan = double_scan;
+     }
++    if (s->vbe_no_cga && vbe_enabled(s)) {
++        /* ilk-vga: the display plane, not the VGA CRTC, scans out VBE modes */
++        multi_scan = 0;
++        double_scan = 0;
++    }
+     multi_run = multi_scan;
+     if (shift_control != s->shift_control ||
+         double_scan != s->double_scan) {
+@@ -1702,13 +1707,13 @@ static void vga_draw_graphic(VGACommonState *s, int full_update)
+ 
+     for(y = 0; y < height; y++) {
+         addr = addr1;
+-        if (!(s->cr[VGA_CRTC_MODE] & 1)) {
++        if (!(s->cr[VGA_CRTC_MODE] & 1) && !(s->vbe_no_cga && vbe_enabled(s))) {
+             int shift;
+             /* CGA compatibility handling */
+             shift = 14 + ((s->cr[VGA_CRTC_MODE] >> 6) & 1);
+             addr = (addr & ~(1 << shift)) | ((y1 & 1) << shift);
+         }
+-        if (!(s->cr[VGA_CRTC_MODE] & 2)) {
++        if (!(s->cr[VGA_CRTC_MODE] & 2) && !(s->vbe_no_cga && vbe_enabled(s))) {
+             addr = (addr & ~0x8000) | ((y1 & 2) << 14);
+         }
+         page0 = addr & s->vbe_size_mask;
+@@ -1748,7 +1753,7 @@ static void vga_draw_graphic(VGACommonState *s, int full_update)
+             }
+         }
+         if (!multi_run) {
+-            mask = (s->cr[VGA_CRTC_MODE] & 3) ^ 3;
++            mask = (s->vbe_no_cga && vbe_enabled(s)) ? 0 : (s->cr[VGA_CRTC_MODE] & 3) ^ 3;
+             if ((y1 & mask) == mask)
+                 addr1 += s->params.line_offset;
+             y1++;
+@@ -1757,7 +1762,7 @@ static void vga_draw_graphic(VGACommonState *s, int full_update)
+             multi_run--;
+         }
+         /* line compare acts on the displayed lines */
+-        if (y == s->params.line_compare) {
++        if (y == s->params.line_compare && !(s->vbe_no_cga && vbe_enabled(s))) {
+             if (s->params.hpel_split) {
+                 hpel = VGA_HPEL_NEUTRAL;
+             }
+diff --git a/hw/display/vga_int.h b/hw/display/vga_int.h
+index ca69ae9..5d067ea 100644
+--- a/hw/display/vga_int.h
++++ b/hw/display/vga_int.h
+@@ -109,6 +109,7 @@ typedef struct VGACommonState {
+     uint16_t vbe_index;
+     uint16_t vbe_regs[VBE_DISPI_INDEX_NB];
+     uint32_t vbe_start_addr;
++    bool vbe_no_cga;    /* ilk-vga: the plane ignores the VGA CRTC's CGA line interleave */
+     uint32_t vbe_line_offset;
+     uint32_t vbe_bank_mask;
+     /* display refresh support */

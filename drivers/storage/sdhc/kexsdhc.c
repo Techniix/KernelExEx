@@ -220,9 +220,27 @@ static void w32(SDH *h, ULONG o, ULONG v)
 	ScsiPortWriteRegisterUlong((PULONG) (h->bar + o), v);
 }
 
+/* Ricoh: a reset only completes with the internal clock running, and a full
+ * reset with no card in the slot does not come back (the controller stays
+ * wedged until the next power-up). Both as Linux's sdhci-pci quirks; credit to
+ * ages2001's MMCSDNT, whose comparison pointed us at the second one. */
+static void ricoh_clock_on(SDH *h)
+{
+	int i;
+	w16(h, R_CLOCK, (USHORT) (r16(h, R_CLOCK) | 1));
+	for (i = 0; i < 2000 && !(r16(h, R_CLOCK) & 2); i++)   /* stable: up to 20 ms */
+		ScsiPortStallExecution(10);
+}
+
 static void sd_reset(SDH *h, UCHAR what)
 {
 	int i;
+	if (h->ricoh)
+	{
+		if ((what & RESET_ALL) && !(r32(h, R_STATE) & ST_CARD_IN))
+			what = RESET_CMD | RESET_DAT;
+		ricoh_clock_on(h);
+	}
 	w8(h, R_RESET, what);
 	for (i = 0; i < 1000 && (r8(h, R_RESET) & what); i++)
 		ScsiPortStallExecution(10);
@@ -243,11 +261,6 @@ static void host_irqs(SDH *h)
 static void host_recover(SDH *h)
 {
 	logf("kexsdhc: lines stuck (state %x): controller reset\n", r32(h, R_STATE));
-	if (h->ricoh)
-	{
-		w16(h, R_CLOCK, 1);
-		ScsiPortStallExecution(100);
-	}
 	sd_reset(h, RESET_ALL);
 	host_irqs(h);
 	w16(h, R_NIS, (USHORT) ~(NI_INSERT | NI_REMOVE));
@@ -1085,9 +1098,7 @@ static ULONG NTAPI hw_find(PVOID ext, PVOID ctx, PVOID bus, PCHAR args, PPORT_CO
 	{
 		/* Ricoh: capabilities not to be trusted; 33 MHz, 3.3 V, SDMA */
 		caps = (33u << 8) | (1u << 24) | (1u << 22);
-		/* and the clock has to run for a reset to work */
-		w16(h, R_CLOCK, 1);
-		ScsiPortStallExecution(100);
+		/* (and the clock has to run for a reset to work: sd_reset) */
 	}
 	h->base_khz = (h->version >= 2 ? (caps >> 8) & 0xFF : (caps >> 8) & 0x3F) * 1000;
 	if (!h->base_khz)

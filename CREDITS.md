@@ -29,8 +29,18 @@ project) without delay. Contact us through the project's GitHub issues.
 ## Others
 
 - **Xeno86 and contributors**: KernelEx, which KernelExEx continues.
+- **ages2001**: WINVBE (GPLv3) - the VESA display driver KernelExEx ships (a DIB
+  engine driver with DirectDraw, software Direct3D 7 and an OpenGL 2.1 ICD), as a
+  separate program with our Intel HD panel patch; WINUSB, MMCSDNT and WINDISK
+  (GPLv3), whose design we compared ours against: the touchpad driver's polling
+  fallback when IRQ 12 never comes follows WINUSB's idea of draining the aux port
+  outside the interrupt, and MMCSDNT pointed us at the Ricoh SD controller quirk of
+  not resetting without a card (as in Linux's sdhci-pci). We rewrote those ideas in
+  our own code; no GPLv3 code is in KernelExEx's GPLv2 files.
 - **Jaroslav Hensl (JHRobotics)**: patcher9x (MIT) - our VxD container code's W4
-  decompression follows it; vmdisp9x (MIT) - the VESA display driver.
+  decompression follows it; vmdisp9x (MIT) - the VESA driver of our earlier test
+  builds (our Intel native-resolution code was first written for it).
+- **The Mesa project**: Mesa 7.8.2 (MIT), the renderer of WINVBE's OpenGL driver.
 - **mintsuki**: CREGFIX (0BSD), the idea behind KEXMEM's control-register reset.
 - **Damien Bergamini and Atheros Communications**: OpenBSD's athn driver (ISC), the
   Atheros Wi-Fi card driver (kexathn).

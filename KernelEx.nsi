@@ -684,7 +684,7 @@ LangString DESC_KEXATA ${LANG_ENGLISH} "Hard disks over 128 GB on IDE and SATA (
 LangString DESC_KEXUMASS ${LANG_ENGLISH} "USB flash drives, USB hard disks, card readers and USB CD/DVD drives, with no driver disk: Windows 98 has none for them. Works on USB 1.1 ports and, with the USB 2.0 driver, at USB 2.0 speed. Windows may ask for the Windows 98 CD the first time."
 LangString DESC_KEXEHCI ${LANG_ENGLISH} "USB 2.0 speed for the USB 2.0 ports of any EHCI controller (the Intel ICH4 to ICH10 and later chipsets, VIA, NEC and other add-in cards). Windows 98 runs them at USB 1.1 speed only. USB 1.1 mice, keyboards and printers stay on Windows' own drivers."
 LangString DESC_KEXAC97 ${LANG_ENGLISH} "Sound for onboard AC'97 audio (Intel ICH to ICH7, nVidia nForce 1 to 4, AMD-8111) with any AC'97 codec, such as the Realtek ALC655 on the MSI 848P Neo2-V. Windows 98 has no driver for these."
-LangString DESC_KEXVESA ${LANG_ENGLISH} "A display driver for graphics cards Windows 98 has no driver for (e.g. Intel HD Graphics in the Dell Vostro 1440): the screen's own resolution and millions of colours through the card's VESA BIOS, no acceleration. Cards with their maker's driver are left alone. Takes effect after a restart; if the screen stays black, start in Safe Mode and pick another driver."
+LangString DESC_KEXVESA ${LANG_ENGLISH} "WINVBE by ages2001: a display driver for graphics cards Windows 98 has no driver for (e.g. Intel HD Graphics in the Dell Latitude E6510), through the card's VESA BIOS: the panel's own resolution (also on Intel HD panels the BIOS does not list), resolution changes without a restart, DirectDraw, software Direct3D 7 and OpenGL 2.1. Cards with their maker's driver are left alone. Takes effect after a restart; if the screen stays black, start in Safe Mode and pick another driver."
 LangString DESC_KEXHDA ${LANG_ENGLISH} "Sound for Intel High Definition Audio (most PCs and laptops from 2005 on, e.g. the Dell Vostro 1440 with its IDT codec): speaker, headphones and line out, with volume control. Windows 98 has no driver for these."
 LangString DESC_NETDRV ${LANG_ENGLISH} "Drivers for network adapters Windows 98 has none for, from the BSD systems."
 LangString DESC_KEXRNDIS ${LANG_ENGLISH} "USB network adapters that speak RNDIS, including USB tethering from an Android phone, with OpenBSD's urndis driver."
@@ -895,24 +895,45 @@ Section /o "HD Audio onboard sound (Intel, laptops)" SECKEXHDA
   hda_wdm_ok:
 SectionEnd
 
-Section /o "VESA display driver (any graphics card, no acceleration)" SECKEXVESA
-  ;vesamini.drv/.vxd (vmdisp9x, MIT): the screen's own resolutions through the
-  ;card's VESA BIOS, for cards Windows 98 has no driver for (Intel HD and others)
-  SetOutPath "$INSTDIR\drivers\display"
-  File "drivers\display\kexvesa.inf"
-  File "drivers\display\vesamini.drv"
-  File "drivers\display\vesamini.vxd"
-  File "drivers\display\LICENSE.vesa.txt"
+Section /o "VESA display driver: WINVBE (any graphics card, DirectDraw, Direct3D, OpenGL)" SECKEXVESA
+  ;WINVBE by ages2001 (GPLv3, a separate program shipped beside KernelExEx; source:
+  ;drivers/display/build_winvbe.sh): a DIB engine display driver through the card's
+  ;VESA BIOS, with a DirectDraw HAL, a software Direct3D 7 HAL and an OpenGL 2.1 ICD
+  ;(Mesa), plus our Intel HD panel native resolution (winvbe/kex-intel.patch).
+  ;It replaces the vesamini driver of our earlier builds.
+  SetOutPath "$INSTDIR\drivers\display\winvbe"
+  File "drivers\display\winvbe\winvbe.inf"
+  File "drivers\display\winvbe\WINVBE.DRV"
+  File "drivers\display\winvbe\WINVBE.386"
+  File "drivers\display\winvbe\915PATCH.VXD"
+  File "drivers\display\winvbe\WVBDD32.DLL"
+  File "drivers\display\winvbe\WVBGL32.DLL"
+  File "drivers\display\winvbe\WVBGLX.DLL"
+  File "drivers\display\winvbe\WVBGLS.DLL"
+  File "drivers\display\winvbe\WINVBECF.EXE"
+  File "drivers\display\winvbe\WVBPOWER.SCR"
+  File "drivers\display\winvbe\LICENSE.TXT"
+  File "drivers\display\winvbe\MESA.TXT"
+  File "drivers\display\winvbe\X86EMU.TXT"
+  File "drivers\display\winvbe\README.TXT"
   SetOutPath "$INSTDIR"
-  !insertmacro KexDevicePath "$INSTDIR\drivers\display"
+  ;our earlier vesamini package: its INF would still win for the cards it names
+  Delete "$WINDIR\INF\KernelExExkexvesa.inf"
+  Delete "$WINDIR\INF\KernelExExkexvesa.PNF"
+  Delete "$WINDIR\INF\OTHER\KernelExExkexvesa.inf"
+  Delete "$INSTDIR\drivers\display\kexvesa.inf"
+  Delete "$INSTDIR\drivers\display\vesamini.drv"
+  Delete "$INSTDIR\drivers\display\vesamini.vxd"
+  Delete "$INSTDIR\drivers\display\LICENSE.vesa.txt"
+  !insertmacro KexDevicePath "$INSTDIR\drivers\display\winvbe"
   WriteRegStr HKLM "Software\KernelEx\Components" "KexVesa" "1"
-  !insertmacro KexInfOther_kexvesa
+  !insertmacro KexInfOther_winvbe
   Call KexVesaRedetect
 SectionEnd
 
 ;Graphics cards on Windows' standard VGA driver (or ones our INF names) are
 ;forgotten, so Windows finds them again at the restart and sets them up from
-;kexvesa.inf. A card with its maker's driver is left alone.
+;WINVBE's INF (and cards on our earlier vesamini). A card with its maker's driver is left alone.
 Function KexVesaRedetect
   Push $R0
   Push $R1
@@ -936,7 +957,8 @@ Function KexVesaRedetect
       StrCpy $R5 ""
       StrCmp $R4 "" +2
         ReadRegStr $R5 HKLM "System\CurrentControlSet\Services\Class\$R4\DEFAULT" "drv"
-      StrCmp $R5 "vesamini.drv" kvr_inst
+      StrCmp $R5 "winvbe.drv" kvr_inst
+      StrCmp $R5 "vesamini.drv" kvr_forget
       StrCmp $R5 "" kvr_forget
       StrCmp $R5 "vga.drv" kvr_forget
       StrCmp $R5 "framebuf.drv" kvr_forget
@@ -1685,12 +1707,14 @@ Section "Uninstall"
   StrCmp $0 "1" 0 un_kexvesa_done
     ;the driver files in SYSTEM stay: the card may still use them
     ReadRegStr $0 HKLM "${DEVPATH_KEY}" "DevicePath"
-    ${un.WordReplace} "$0" ";$INSTDIR\drivers\display" "" "+" $1
-    WriteRegStr HKLM "${DEVPATH_KEY}" "DevicePath" $1
+    ${un.WordReplace} "$0" ";$INSTDIR\drivers\display\winvbe" "" "+" $1
+    ${un.WordReplace} "$1" ";$INSTDIR\drivers\display" "" "+" $0
+    WriteRegStr HKLM "${DEVPATH_KEY}" "DevicePath" $0
     Delete "$INSTDIR\drivers\display\kexvesa.inf"
     Delete "$INSTDIR\drivers\display\vesamini.drv"
     Delete "$INSTDIR\drivers\display\vesamini.vxd"
     Delete "$INSTDIR\drivers\display\LICENSE.vesa.txt"
+    RMDir /r "$INSTDIR\drivers\display\winvbe"
     RMDir "$INSTDIR\drivers\display"
     RMDir "$INSTDIR\drivers"
   un_kexvesa_done:
@@ -1933,7 +1957,7 @@ Section "Uninstall"
   !insertmacro un.KexInfOther_kexuhci
   !insertmacro un.KexInfOther_kexac97
   !insertmacro un.KexInfOther_kexhda
-  !insertmacro un.KexInfOther_kexvesa
+  !insertmacro un.KexInfOther_winvbe
   !insertmacro un.KexInfOther_kexrl
   !insertmacro un.KexInfOther_kexem
   !insertmacro un.KexInfOther_kexathn

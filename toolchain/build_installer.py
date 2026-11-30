@@ -54,10 +54,21 @@ LAYOUT = {
     "drivers/audio/kexac97.inf": "drivers/audio/ac97/kexac97.inf",
     "drivers/audio/kexhda.sys": "kexaudio:kexhda.sys",
     "drivers/audio/kexhda.inf": "drivers/audio/hda/kexhda.inf",
-    "drivers/display/kexvesa.inf": "drivers/display/kexvesa.inf",
-    "drivers/display/vesamini.drv": "display:vesamini.drv",
-    "drivers/display/vesamini.vxd": "display:vesamini.vxd",
-    "drivers/display/LICENSE.vesa.txt": "display:LICENSE",
+    # WINVBE (ages2001, GPLv3; drivers/display/build_winvbe.sh): a separate program
+    "drivers/display/winvbe/winvbe.inf": "winvbe:WINVBE.INF",
+    "drivers/display/winvbe/WINVBE.DRV": "winvbe:WINVBE.DRV",
+    "drivers/display/winvbe/WINVBE.386": "winvbe:WINVBE.386",
+    "drivers/display/winvbe/915PATCH.VXD": "winvbe:915PATCH.VXD",
+    "drivers/display/winvbe/WVBDD32.DLL": "winvbe:WVBDD32.DLL",
+    "drivers/display/winvbe/WVBGL32.DLL": "winvbe:WVBGL32.DLL",
+    "drivers/display/winvbe/WVBGLX.DLL": "winvbe:WVBGLX.DLL",
+    "drivers/display/winvbe/WVBGLS.DLL": "winvbe:WVBGLS.DLL",
+    "drivers/display/winvbe/WINVBECF.EXE": "winvbe:WINVBECF.EXE",
+    "drivers/display/winvbe/WVBPOWER.SCR": "winvbe:WVBPOWER.SCR",
+    "drivers/display/winvbe/LICENSE.TXT": "winvbe:LICENSE.TXT",
+    "drivers/display/winvbe/MESA.TXT": "winvbe:MESA.TXT",
+    "drivers/display/winvbe/X86EMU.TXT": "winvbe:X86EMU.TXT",
+    "drivers/display/winvbe/README.TXT": "winvbe:README.TXT",
     "drivers/usb2/kexehci.sys": "kexusb:kexehci.sys",
     "drivers/usbstor/kexumass.sys": "kexusb:kexumass.sys",
     "drivers/usbstor/kexumass.inf": "drivers/usb/storage/kexumass.inf",
@@ -156,7 +167,7 @@ def main():
     ap.add_argument("--kexaudio", type=Path, default=ROOT.parent / "build" / "kexaudio")
     ap.add_argument("--kexusb", type=Path, default=ROOT.parent / "build" / "kexusb")
     ap.add_argument("--kexstor", type=Path, default=ROOT.parent / "build" / "kexstor")
-    ap.add_argument("--display", type=Path, default=ROOT.parent / "build" / "display")
+    ap.add_argument("--winvbe", type=Path, default=ROOT.parent / "build" / "winvbe")
     ap.add_argument("--nsis", required=True, type=Path, help="NSIS install prefix (bin/makensis)")
     ap.add_argument("--out", required=True, type=Path)
     ap.add_argument("--testbuild", type=int, help="name it \"1.0.0 test build N\"")
@@ -180,8 +191,8 @@ def main():
             path = a.kexusb / src[7:]
         elif src.startswith("kexstor:"):
             path = a.kexstor / src[8:]
-        elif src.startswith("display:"):
-            path = a.display / src[8:]
+        elif src.startswith("winvbe:"):
+            path = a.winvbe / src[7:]
         else:
             path = ROOT / src
         if not path.is_file():

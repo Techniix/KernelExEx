@@ -237,6 +237,36 @@ static int isr(void *ref)
 	return ours || 1;   /* IRQ 12 is the aux port's alone */
 }
 
+/* without IRQ 12 (seen on a Latitude E6510: aux data waiting, no interrupt):
+   the 8042 holds one byte and the pad keeps the rest while the controller
+   inhibits its clock, so each tick takes the bytes that follow each other
+   within 2 ms: a burst of packets, about 50 times a second (the idea of a
+   timer fallback as in ages2001's WINUSB, which also drains the aux port
+   outside its interrupt) */
+static void poll_aux(void)
+{
+	struct tp_out o;
+	int n = 0;
+	kx_u32 t0 = kexos_ms();
+	/* interrupts on (the timeouts need the clock); "polling" makes an IRQ 12
+	   that comes back meanwhile leave the bytes to this reader */
+	polling = 1;
+	while (n < 96 && kexos_ms() - t0 < 6)
+	{
+		int b = aux_read(2);
+		if (b < 0)
+			break;
+		n++;
+		n_bytes++;
+		if (tp_byte(&T, (kx_u8) b, kexos_ms(), &o))
+		{
+			n_packets++;
+			post(&o);
+		}
+	}
+	polling = 0;
+}
+
 static void tick(void *ref)
 {
 	struct tp_out o;
@@ -246,6 +276,7 @@ static void tick(void *ref)
 	if (!polling)
 	{
 		static kx_u32 last_irqs, stuck;
+		int want_poll = 0;
 		kx_u32 f = kexos_irq_save();
 		if ((kexos_inb(KBC_STAT) & (ST_OBF | ST_AUX)) == (ST_OBF | ST_AUX) && n_irqs == last_irqs)
 		{
@@ -253,18 +284,32 @@ static void tick(void *ref)
 			if (++stuck == 10)
 			{
 				kexos_irq_restore(f);
-				kexos_log(&klog, "kextouch: aux data waiting but no IRQ 12 (irqs %u, command byte %x)\n", n_irqs,
-				          kbc_get_cmd_byte());
+				kexos_log(&klog, "kextouch: aux data waiting but no IRQ 12 (irqs %u, command byte %x): polling\n",
+				          n_irqs, kbc_get_cmd_byte());
 				f = kexos_irq_save();
 				kexos_irq_mask(hirq, 0);
+				kbc_enable_aux_irq();
 			}
+			if (stuck >= 10)
+				want_poll = 1;
+		}
+		else if (stuck < 10)
+			stuck = 0;
+		else if (n_irqs != last_irqs)
+		{
+			kexos_irq_restore(f);
+			kexos_log(&klog, "kextouch: IRQ 12 back after %u polled ticks\n", stuck - 10);
+			f = kexos_irq_save();
+			stuck = 0;
 		}
 		else
-			stuck = 0;
+			want_poll = 1;   /* polling: also the ticks without a byte waiting */
 		last_irqs = n_irqs;
 		if (tp_tick(&T, kexos_ms(), &o))
 			post(&o);
 		kexos_irq_restore(f);
+		if (want_poll)
+			poll_aux();
 	}
 	kexos_timer(20, tick, 0);
 }

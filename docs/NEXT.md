@@ -83,3 +83,25 @@ From Dell's setup guide and reviews (to confirm with kexinfo on the machine):
   kextouch now turns on the 8042 aux interrupt (command byte bit 1) after set-up and
   reports IRQ 12 count and the command byte; QEMU does not reproduce (the old driver
   receives there with the bit cleared too), so the next report decides.
+
+## After build 34 (display: WINVBE; ages2001's projects)
+
+- The display driver is now WINVBE (ages2001, GPLv3), shipped as a separate program:
+  drivers/display/build_winvbe.sh (pinned commit, Mesa 7.8.2) + winvbe/kex-intel.patch
+  (drv/intel.c: our Intel PCH native panel mode on a carrier VBE mode, display start
+  through DSPLINOFF since the BIOS's 4F07 only knows the carrier's pitch). vesamini was
+  dropped: built with our toolchain its .drv never got through DriverInit in QEMU
+  (BOOTLOG LoadFail code 0); not worth chasing now that WINVBE covers more (DirectDraw
+  HAL, software D3D7, OpenGL 2.1 ICD). drivers/display/vmdisp9x stays for SoftGPU work.
+- Test: tests/display/vesatest.py --winvbe (std VGA, 800x600) and VGADEV=ilk
+  RES=1366x768 (QEMU with tests/display/ilk-vga.patch: an Ironlake look-alike, LVDS
+  1366x768, register file in BAR2). DUMPVRAM=1 checks what the driver drew. The image
+  must not have a Cirrus root devnode (the test deletes Enum\Root\*PNP0905).
+- Licences: KernelEx core is GPLv2-only (Xeno86), the touchpad code is Linux-derived
+  GPLv2-only: no GPLv3 code there. GPLv3 work (ages2001) goes in as separate programs.
+- Compared with ages2001: WINUSB (USB + PS/2 touchpads: Synaptics/ELAN absolute, ALPS
+  only in mouse mode; ours does ALPS v3 absolute), MMCSDNT (SD, Linux quirk table),
+  WINDISK/AHCINT/IDENT (storage). Taken as ideas, rewritten: kextouch polls the aux
+  port when IRQ 12 never comes; kexsdhc skips a full reset on an empty Ricoh slot and
+  waits for the internal clock. Still to look at: WINUSB's INT 15h C2 answers (DOS
+  boxes resetting the pad), its xHCI/EHCI stack vs ours, WINDISK's AHCI quirks.

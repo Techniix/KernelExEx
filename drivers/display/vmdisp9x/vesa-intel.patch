@@ -1,0 +1,135 @@
+diff --git a/makefile b/makefile
+index 4173f93..5076109 100644
+--- a/makefile
++++ b/makefile
+@@ -10,7 +10,7 @@ OBJS += &
+   vxd_main_qemu.obj vxd_main_svga.obj vxd_svga.obj vxd_vdd.obj vxd_vdd_qemu.obj &
+   vxd_vdd_svga.obj vxd_vbe.obj vxd_vbe_qemu.obj vxd_mouse.obj &
+   vxd_mouse_svga.obj vxd_svga_mouse.obj vxd_svga_mem.obj vxd_svga_cb.obj &
+-  vxd_halloc.obj vxd_main_vesa.obj vxd_vesa.obj vxd_vdd_vesa.obj vxd_mtrr.obj &
++  vxd_halloc.obj vxd_main_vesa.obj vxd_vesa.obj vxd_intel.obj vxd_vdd_vesa.obj vxd_mtrr.obj &
+   vxd_wram.obj vxd_async.obj vxd_gtf.obj vxd_fbhda_dd.obj vxd_terror.obj
+ 
+ INCS = -I$(%WATCOM)\h\win -Iddk -Ivmware
+@@ -223,6 +223,9 @@ vxd_halloc.obj : vxd_halloc.c .autodepend
+ vxd_vbe.obj : vxd_vbe.c .autodepend
+ 	$(CC32) $(CFLAGS32) $(INCS) $(FLAGS) $<
+ 
++vxd_intel.obj : vxd_intel.c .autodepend
++	$(CC32) $(CFLAGS32) $(INCS) $(FLAGS) $<
++
+ vxd_vesa.obj : vxd_vesa.c .autodepend
+ 	$(CC32) $(CFLAGS32) $(INCS) $(FLAGS) $<
+ 
+@@ -663,6 +666,7 @@ file vxd_fbhda.obj
+ file vxd_fbhda_dd.obj
+ file vxd_lib.obj
+ file vxd_vesa.obj
++file vxd_intel.obj
+ file vxd_gtf.obj
+ file vxd_vdd_vesa.obj
+ file vxd_mouse.obj
+diff --git a/vxd_vesa.c b/vxd_vesa.c
+index 41b464b..e91fc90 100644
+--- a/vxd_vesa.c
++++ b/vxd_vesa.c
+@@ -72,8 +72,14 @@ typedef struct vesa_mode
+ 	WORD  flags;
+ 	WORD  freqs[VESA_MODE_MAX_FREQS];
+ 	DWORD pclks[VESA_MODE_MAX_FREQS];
++	BYTE  intel_native; /* KernelExEx: Intel panel's native size on a carrier mode (vxd_intel.c) */
+ } vesa_mode_t;
+ 
++/* vxd_intel.c (KernelExEx) */
++BOOL intel_native_init(DWORD *w, DWORD *h);
++BOOL intel_native_apply(DWORD w, DWORD h, DWORD pitch);
++static DWORD conf_intel_native = 1;
++
+ static vesa_mode_t *vesa_modes = NULL;
+ static DWORD vesa_modes_cnt = 0;
+ WORD vesa_version = 0;
+@@ -275,6 +281,7 @@ BOOL VESA_init_hw()
+ 	RegReadConf(HKEY_LOCAL_MACHINE, VESA_conf_path, "MTRR",             &conf_mtrr);
+ 	RegReadConf(HKEY_LOCAL_MACHINE, VESA_conf_path, "DosWindowSetMode", &conf_dos_window);
+ 	RegReadConf(HKEY_LOCAL_MACHINE, VESA_conf_path, "HWDoubleBuffer",   &conf_hw_double_buf);
++	RegReadConf(HKEY_LOCAL_MACHINE, VESA_conf_path, "IntelNative",      &conf_intel_native);
+ 
+ 	if(wram_size < WRAM_MIN_MB)
+ 	{
+@@ -342,7 +349,7 @@ BOOL VESA_init_hw()
+ 					}
+ 				}
+ 
+-				alloc_modes_info(modes_count);
++				alloc_modes_info(modes_count + 3); /* + Intel native modes */
+ 				modes = (WORD*)LIN_FROM_V86(info->VideoModePtr);
+ 
+ 				for(i = 0; i < modes_count; i++)
+@@ -432,6 +439,42 @@ BOOL VESA_init_hw()
+ 					} // VESA succ
+ 				} // for
+ 
++				/* KernelExEx: the Intel panel's native size, where the BIOS lists no
++				   mode of that size: one per colour depth it has a mode for */
++				{
++					DWORD nw, nh;
++					if(conf_intel_native && vesa_modes_cnt && intel_native_init(&nw, &nh))
++					{
++						static const DWORD depths[3] = {32, 16, 8};
++						DWORD d, j, n = vesa_modes_cnt;
++						for(d = 0; d < 3; d++)
++						{
++							int carrier = -1, have = 0;
++							DWORD bytes = (depths[d] + 7) / 8;
++							DWORD pitch = (nw * bytes + 63) & ~63UL;
++							for(j = 0; j < n; j++)
++							{
++								if(vesa_modes[j].bpp != depths[d]) continue;
++								if(vesa_modes[j].width == nw && vesa_modes[j].height == nh) have = 1;
++								if(vesa_modes[j].phy && (carrier < 0 || vesa_modes[j].width > vesa_modes[carrier].width))
++									carrier = j;
++							}
++							if(have || carrier < 0 || pitch * nh > info->TotalMemory * 0x10000UL)
++								continue;
++							vesa_modes[vesa_modes_cnt] = vesa_modes[carrier];
++							vesa_modes[vesa_modes_cnt].width  = nw;
++							vesa_modes[vesa_modes_cnt].height = nh;
++							vesa_modes[vesa_modes_cnt].pitch  = pitch;
++							vesa_modes[vesa_modes_cnt].freqs[0] = 0;
++							vesa_modes[vesa_modes_cnt].pclks[0] = 0;
++							vesa_modes[vesa_modes_cnt].intel_native = 1;
++							dbg_printf("Intel native mode %ld x %ld x %ld on mode 0x%X\n", nw, nh, depths[d],
++								vesa_modes[carrier].mode_id);
++							vesa_modes_cnt++;
++						}
++					}
++				}
++
+ 				if(vesa_modes_cnt == 0)
+ 				{
+ 					terrorf("No VESA modes found, bad VBIOS?\n");
+@@ -819,6 +862,14 @@ BOOL VESA_setmode_phy(DWORD w, DWORD h, DWORD bpp, DWORD rr_min, DWORD rr_max)
+ 		vesa_bios(&regs);
+ 	}
+ 	
++	if(VESA_SUCC(regs) && vesa_modes[mode].intel_native &&
++		!intel_native_apply(vesa_modes[mode].width, vesa_modes[mode].height, vesa_modes[mode].pitch))
++	{
++		/* the carrier mode is set but the panel could not be switched: say so */
++		dbg_printf("Intel native mode failed\n");
++		regs.Client_EAX = 0x014F;
++	}
++
+ 	if(VESA_SUCC(regs))
+ 	{
+ 		DWORD test_x;
+@@ -866,7 +917,8 @@ BOOL VESA_setmode_phy(DWORD w, DWORD h, DWORD bpp, DWORD rr_min, DWORD rr_max)
+ 		 * This is why HW double/tripple buffering is available only
+ 		 * when there is PM32 procedure in VBIOS.
+ 		 */
+-		if(vbios32 && vbios32[VESA_PMTABLE_OFF_DISPLAY_START])
++		/* not for Intel native modes: the BIOS would count with the carrier's pitch */
++		if(!vesa_modes[mode].intel_native && vbios32 && vbios32[VESA_PMTABLE_OFF_DISPLAY_START])
+ 		{
+ 			if(conf_hw_double_buf > 0)
+ 			{

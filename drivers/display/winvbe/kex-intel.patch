@@ -1,0 +1,373 @@
+--- a/SRC/drv/build.sh
++++ b/SRC/drv/build.sh
+@@ -8,12 +8,12 @@
+ mkdir -p obj
+ # -zc: string literals in the code segment (DGROUP is full)
+ CFLAGS="$XCF -q -ml -zc -zu -s -3 -ox -zl -zls -wx -we -wcd=303 -wcd=202 -bt=windows -fpi -zq -i=."
+-for f in util vbe color rop surf blt cursor enable robj output text dib dibeng ddhal; do
++for f in util vbe intel color rop surf blt cursor enable robj output text dib dibeng ddhal; do
+   wcc $CFLAGS -fo=obj/$f.obj $f.c
+ done
+ nasm -f obj -o obj/entry.obj entry.asm
+ cd obj
+-wlink @../display.lnk file entry.obj,util.obj,vbe.obj,color.obj,rop.obj,surf.obj,blt.obj,cursor.obj,enable.obj,robj.obj,output.obj,text.obj,dib.obj,dibeng.obj,ddhal.obj
++wlink @../display.lnk file entry.obj,util.obj,vbe.obj,intel.obj,color.obj,rop.obj,surf.obj,blt.obj,cursor.obj,enable.obj,robj.obj,output.obj,text.obj,dib.obj,dibeng.obj,ddhal.obj
+ cd ..
+ # one driver per Windows family, the same code with the OEM resources
+ # (bitmaps, cursors, icons) of that Windows' own VGA driver
+--- a/SRC/drv/build2.sh
++++ b/SRC/drv/build2.sh
+@@ -10,12 +10,12 @@
+ python3 ../tools/stockres.py old ../msfiles/stock/VGA211.DRV obj2/res
+ mkdir -p obj2
+ CFLAGS="-q -ml -zu -s -3 -ox -zl -zls -wx -we -wcd=303 -wcd=202 -bt=windows -fpi -zq -i=. -DOLDWIN $XCFLAGS"
+-for f in util vbe color rop surf blt cursor enable robj output text dib; do
++for f in util vbe intel color rop surf blt cursor enable robj output text dib; do
+   wcc $CFLAGS -fo=obj2/$f.obj $f.c
+ done
+ nasm -f obj -DOLDWIN -o obj2/entry.obj entry.asm
+ cd obj2
+-wlink @../display2.lnk file entry.obj,util.obj,vbe.obj,color.obj,rop.obj,surf.obj,blt.obj,cursor.obj,enable.obj,robj.obj,output.obj,text.obj,dib.obj
++wlink @../display2.lnk file entry.obj,util.obj,vbe.obj,intel.obj,color.obj,rop.obj,surf.obj,blt.obj,cursor.obj,enable.obj,robj.obj,output.obj,text.obj,dib.obj
+ cd ..
+ wrc -q -r -bt=windows -30 -i=obj2/res -fo=obj2/winvbe2.res obj2/res/winvbe2.rc
+ wrc -q -bt=windows -30 obj2/winvbe2.res obj2/winvbe2.drv -fe=obj2/winvbe2.drv
+--- a/SRC/drv/drv.h
++++ b/SRC/drv/drv.h
+@@ -670,6 +670,12 @@
+ DWORD sel_getbase(WORD sel);
+ int  sel_setlimit(WORD sel, DWORD limit);
+ DWORD map_phys(DWORD phys, DWORD size);
++/* intel.c: Intel panels' native resolution */
++void intel_probe(void);
++int  intel_mode(void);
++int  intel_apply(void);
++int  intel_intact(void);
++int  intel_start(DWORD ofs);
+ 
+ /* screen access (surf.c) */
+ void surf_from_dev(SURF *s, LPVOID lpDev);
+--- a/SRC/drv/intel.c
++++ b/SRC/drv/intel.c
+@@ -0,0 +1,269 @@
++/*
++ * intel.c - the native resolution of laptop panels on Intel HD graphics with a
++ * PCH (Ironlake, Sandy Bridge, Ivy Bridge), for video BIOSes that do not list
++ * it as a VESA mode.
++ *
++ * From KernelExEx (https://github.com/Techniix/KernelExEx), where it was
++ * written for vmdisp9x's vesamini; ported to WINVBE. Copyright (C) 2026
++ * KernelExEx contributors. MIT licence (the text is in README.TXT of
++ * KernelExEx's WINVBE package); as a
++ * part of WINVBE it is distributed under WINVBE's GPLv3.
++ *
++ * The video BIOS drives an LVDS panel at its native timing whatever mode it
++ * sets, and scales smaller modes up with the panel fitter. So the driver
++ * offers the native size as a mode of its own, "carried" by a VESA mode of the
++ * same colour depth: after the BIOS has set the carrier (pixel format, pipe,
++ * FDI link, LVDS port, PLLs), the pipe's source size becomes the native size,
++ * the panel fitter goes off and the plane gets the native line pitch. Nothing
++ * else changes. This is what Linux's i915 does to take over the mode the BIOS
++ * set without a full mode set ("fastset").
++ *
++ * Register offsets: Intel's public programmer's reference manuals (Ironlake
++ * and Sandy Bridge display engine). Registers are read and written 32 bits at
++ * a time, as the hardware requires.
++ *
++ * SYSTEM.INI [WINVBE] IntelNative=0 turns this off.
++ */
++#include "drv.h"
++
++#define PIPECONF(p)   (0x70008UL + (DWORD)(p) * 0x1000)
++#define HTOTAL(p)     (0x60000UL + (DWORD)(p) * 0x1000)
++#define VTOTAL(p)     (0x6000CUL + (DWORD)(p) * 0x1000)
++#define PIPESRC(p)    (0x6001CUL + (DWORD)(p) * 0x1000)
++#define DSPCNTR(p)    (0x70180UL + (DWORD)(p) * 0x1000)
++#define DSPLINOFF(p)  (0x70184UL + (DWORD)(p) * 0x1000)
++#define DSPSTRIDE(p)  (0x70188UL + (DWORD)(p) * 0x1000)
++#define DSPSURF(p)    (0x7019CUL + (DWORD)(p) * 0x1000)
++#define DSPTILEOFF(p) (0x701A4UL + (DWORD)(p) * 0x1000)
++#define PF_WIN_POS(p) (0x68070UL + (DWORD)(p) * 0x800)
++#define PF_WIN_SZ(p)  (0x68074UL + (DWORD)(p) * 0x800)
++#define PF_CTL(p)     (0x68080UL + (DWORD)(p) * 0x800)
++#define PCH_LVDS      0xE1180UL
++
++#define ENABLE        0x80000000UL
++/* MODEINFO.attr bit of the modes this file adds (VBE defines bits 0-9) */
++#define ATTR_NATIVE   0x8000
++
++static DWORD io_lin;          /* linear address of the 1 MB register BAR */
++static WORD  io_sel;          /* a 64 KB window on it, moved as needed */
++static DWORD io_base = 0xFFFFFFFFUL;
++static BYTE  pipe;
++static WORD  nat_w, nat_h;
++static DWORD start_ofs;
++
++static DWORD rd32(WORD sel, WORD off);
++#pragma aux rd32 = \
++    ".386" \
++    "push es" \
++    "mov es,ax" \
++    "mov eax,es:[bx]" \
++    "pop es" \
++    "mov edx,eax" \
++    "shr edx,16" \
++    parm [ax] [bx] value [dx ax];
++
++static void wr32(WORD sel, WORD off, WORD hi, WORD lo);
++#pragma aux wr32 = \
++    ".386" \
++    "push es" \
++    "mov es,ax" \
++    "shl edx,16" \
++    "mov dx,cx" \
++    "mov es:[bx],edx" \
++    "pop es" \
++    parm [ax] [bx] [dx] [cx] modify [dx];
++
++static void cf8(DWORD a);
++#pragma aux cf8 = \
++    ".386" \
++    "shl edx,16" \
++    "mov dx,ax" \
++    "mov eax,edx" \
++    "mov dx,0CF8h" \
++    "out dx,eax" \
++    parm [dx ax] modify [ax dx];
++
++static DWORD cfc(void);
++#pragma aux cfc = \
++    ".386" \
++    "mov dx,0CFCh" \
++    "in eax,dx" \
++    "mov edx,eax" \
++    "shr edx,16" \
++    value [dx ax];
++
++static DWORD cfg_rd(BYTE reg)
++{
++    DWORD v;
++    _asm {
++        pushf
++        cli
++    }
++    cf8(0x80000000UL | (2UL << 11) | (reg & 0xFC));    /* 00:02.0 */
++    v = cfc();
++    _asm {
++        popf
++    }
++    return v;
++}
++
++static int win(DWORD off)
++{
++    DWORD b = off & 0xFFFF0000UL;
++    if (b != io_base) {
++        if (!sel_setbase(io_sel, io_lin + b)) return 0;
++        io_base = b;
++    }
++    return 1;
++}
++
++static DWORD rd(DWORD off)
++{
++    if (!win(off)) return 0;
++    return rd32(io_sel, (WORD)off);
++}
++
++static void wr(DWORD off, DWORD v)
++{
++    if (win(off)) wr32(io_sel, (WORD)off, HIWORD(v), LOWORD(v));
++}
++
++static int pch_gen(WORD dev)
++{
++    switch (dev) {
++    case 0x0042: case 0x0046:                                   /* Ironlake */
++    case 0x0102: case 0x0106: case 0x010A: case 0x0112:         /* Sandy Bridge */
++    case 0x0116: case 0x0122: case 0x0126:
++    case 0x0152: case 0x0156: case 0x015A: case 0x0162:         /* Ivy Bridge */
++    case 0x0166: case 0x016A:
++        return 1;
++    }
++    return 0;
++}
++
++/* after vbe_probe has the BIOS's modes: on an Intel panel whose native size
++   the BIOS does not list, add it at 8, 16 and 32 bpp */
++void intel_probe(void)
++{
++    DWORD id, bar0, bar0hi, lvds;
++    static const BYTE depths[3] = { 32, 16, 8 };
++    WORD i, d;
++
++    nat_w = nat_h = 0;
++    if (!g.pmode || !g.win9x || !get_ini_int("IntelNative", 1)) return;
++    id = cfg_rd(0);
++    if (LOWORD(id) != 0x8086 || !pch_gen(HIWORD(id))) return;
++    /* the register BAR: the first non-prefetchable memory BAR (BAR0,
++       GTTMMADR, on the real chips; BAR2 is the prefetchable aperture) */
++    for (i = 0x10, bar0 = 0, bar0hi = 0; i < 0x28; i += 4) {
++        DWORD b = cfg_rd((BYTE)i);
++        DWORD hi = (b & 6) == 4 ? cfg_rd((BYTE)(i + 4)) : 0;
++        if (!(b & 1) && !(b & 8) && (b & 0xFFFFFFF0UL)) { bar0 = b; bar0hi = hi; break; }
++        if ((b & 7) == 4) i += 4;
++    }
++    if (!bar0 || bar0hi) {
++        DBG("intel: no register BAR below 4 GB (%lx:%lx)\n", bar0hi, bar0);
++        return;
++    }
++    if (!io_sel) {
++        io_lin = map_phys(bar0 & 0xFFFFFFF0UL, 0x100000UL);
++        if (!io_lin) return;
++        io_sel = sel_alloc(1);
++        if (!io_sel || !sel_setlimit(io_sel, 0xFFFFUL)) { io_sel = 0; return; }
++        io_base = 0xFFFFFFFFUL;
++    }
++    lvds = rd(PCH_LVDS);
++    if (!(lvds & ENABLE)) { DBG("intel: no LVDS panel (%lx)\n", lvds); return; }
++    pipe = (lvds & 0x40000000UL) ? 1 : 0;
++    if (!(rd(PIPECONF(pipe)) & ENABLE)) { DBG("intel: panel pipe off\n"); return; }
++    nat_w = (WORD)(rd(HTOTAL(pipe)) & 0xFFF) + 1;
++    nat_h = (WORD)(rd(VTOTAL(pipe)) & 0xFFF) + 1;
++    if (nat_w < 640 || nat_h < 480 || nat_w > 4096 || nat_h > 4096) {
++        DBG("intel: implausible panel %ux%u\n", nat_w, nat_h);
++        nat_w = nat_h = 0;
++        return;
++    }
++    DBG("intel: %x panel %ux%u on pipe %c\n", HIWORD(id), nat_w, nat_h, 'A' + pipe);
++
++    for (d = 0; d < 3; d++) {
++        MODEINFO *c = 0;
++        DWORD pitch;
++        for (i = 0; i < nmodes; i++) {
++            MODEINFO *m = &modes[i];
++            if (m->bpp != depths[d]) continue;
++            if (m->xres == nat_w && m->yres == nat_h) { c = 0; break; }   /* the BIOS has it */
++            if (!(m->attr & 0x80) || !m->physbase || (m->attr & ATTR_NATIVE)) continue;
++            /* the carrier: the largest mode not larger than the panel (the BIOS
++               scales those up to it; a larger one may not even fit video memory) */
++            if (m->xres > nat_w || m->yres > nat_h) continue;
++            if (g.totalmem64k && (DWORD)m->lpitch * m->yres > (DWORD)g.totalmem64k * 65536UL) continue;
++            if (!c || (DWORD)m->xres * m->yres > (DWORD)c->xres * c->yres) c = m;
++        }
++        if (i < nmodes || !c || nmodes >= MAX_MODES) continue;
++        pitch = ((DWORD)nat_w * c->Bpp + 63) & ~63UL;
++        if (pitch > 32767UL) continue;
++        if (g.totalmem64k && pitch * nat_h > (DWORD)g.totalmem64k * 65536UL) continue;
++        modes[nmodes] = *c;
++        c = &modes[nmodes++];
++        c->xres = nat_w;
++        c->yres = nat_h;
++        c->pitch = c->lpitch = (WORD)pitch;
++        c->attr |= ATTR_NATIVE | 0x40;    /* linear frame buffer only */
++        c->winAattr = c->winBattr = 0;
++        c->pages = 0;
++        DBG("intel: mode %ux%ux%u on VBE mode %x, pitch %u\n", nat_w, nat_h, c->bpp, c->mode, c->pitch);
++    }
++}
++
++int intel_mode(void)
++{
++    return (g.mi.attr & ATTR_NATIVE) != 0;
++}
++
++/* after the BIOS set the carrier mode: show the frame buffer unscaled at the
++   native size with this mode's pitch; 0 if the plane is not as expected */
++int intel_apply(void)
++{
++    DWORD surf;
++    if (!intel_mode() || !io_sel || g.mi.xres != nat_w || g.mi.yres != nat_h) return 0;
++    if (!(rd(DSPCNTR(pipe)) & ENABLE)) { DBG("intel: plane off after the mode set\n"); return 0; }
++    surf = rd(DSPSURF(pipe));
++    wr(PIPESRC(pipe), ((DWORD)(nat_w - 1) << 16) | (nat_h - 1));
++    /* panel fitter off (the window size write arms the change) */
++    wr(PF_CTL(pipe), 0);
++    wr(PF_WIN_POS(pipe), 0);
++    wr(PF_WIN_SZ(pipe), 0);
++    /* the plane: native pitch from the start of the buffer; writing the
++       surface address makes the plane registers take effect */
++    wr(DSPSTRIDE(pipe), g.mi.lpitch);
++    wr(DSPLINOFF(pipe), 0);
++    wr(DSPTILEOFF(pipe), 0);
++    wr(DSPSURF(pipe), surf);
++    (void)rd(DSPSURF(pipe));
++    start_ofs = 0;
++    DBG("intel: native %ux%u pitch %u surface %lx\n", nat_w, nat_h, g.mi.lpitch, surf);
++    return 1;
++}
++
++/* the display start (WINVBE keeps the screen behind the VGA planes' memory):
++   a byte offset into the frame buffer, through the plane's linear offset */
++int intel_start(DWORD ofs)
++{
++    DWORD surf;
++    if (!intel_mode() || !io_sel) return 0;
++    surf = rd(DSPSURF(pipe));
++    wr(DSPLINOFF(pipe), ofs);
++    wr(DSPSURF(pipe), surf);
++    (void)rd(DSPSURF(pipe));
++    start_ofs = ofs;
++    DBG("intel: display start %lx\n", ofs);
++    return 1;
++}
++
++/* is the native mode still there (an MS-DOS box may have run the BIOS)? */
++int intel_intact(void)
++{
++    if (!intel_mode() || !io_sel) return 1;
++    return rd(PIPESRC(pipe)) == (((DWORD)(nat_w - 1) << 16) | (nat_h - 1)) &&
++           (rd(DSPSTRIDE(pipe)) & 0xFFFF) == g.mi.lpitch && rd(DSPLINOFF(pipe)) == start_ofs;
++}
+--- a/SRC/drv/vbe.c
++++ b/SRC/drv/vbe.c
+@@ -421,7 +421,7 @@
+    pitch of the screen) */
+ int vbe_dispi_flip(void)
+ {
+-    if (!dispi_id || g.svga || !g.Bpp) return 0;
++    if (!dispi_id || g.svga || !g.Bpp || intel_mode()) return 0;
+     return (DWORD)dispi_rd(6) * g.Bpp == g.pitch;
+ }
+ 
+@@ -1071,6 +1071,7 @@
+             modes[i].winAattr, modes[i].winBattr, modes[i].wingran, modes[i].winsize, modes[i].winAseg,
+             modes[i].physbase);
+     read_edid();
++    intel_probe();
+     return 1;
+ }
+ 
+@@ -1383,6 +1384,11 @@
+     need = (lines + g.yres) * g.pitch;
+     if (!g.totalmem64k || need > (DWORD)g.totalmem64k * 65536UL) return;
+     if (g.access == ACC_LFB && (DWORD)g.lfbtiles * 65536UL < need) return;
++    if (intel_mode()) {     /* the BIOS knows only the carrier's pitch: the plane directly */
++        if (!intel_start(lines * g.pitch)) return;
++        g.fbofs = lines * g.pitch;
++        return;
++    }
+     if (g.mi.mode != 0xFFFF) {
+         rclear(); rmr.eax = 0x4F07; rmr.ebx = 0; rmr.ecx = 0; rmr.edx = lines;
+         if (!int10(&rmr) || (WORD)rmr.eax != 0x004F) return;
+@@ -1658,6 +1664,11 @@
+         else
+             g.pitch = (g.access == ACC_LFB) ? g.mi.lpitch : g.mi.pitch;
+         if (g.access == ACC_LFB && g.vbever >= 0x300) g.pitch = g.mi.lpitch;
++        /* Intel panel native size on a carrier mode (intel.c) */
++        if (intel_mode()) {
++            if (g.access != ACC_LFB || !intel_apply()) return 0;
++            g.pitch = g.mi.lpitch;
++        }
+         /* DAC width */
+         g.dacbits = 6;
+         if (g.palettized && (g.vbecaps_lo & 1) && g.ini_dac8) {
+@@ -2010,7 +2021,7 @@
+     if (g.mi.mode == 0x13) return 1;
+     rclear(); rmr.eax = 0x4F03;
+     if (!int10(&rmr) || (WORD)rmr.eax != 0x004F) return 0;
+-    return ((WORD)rmr.ebx & 0x1FF) == (g.mi.mode & 0x1FF);
++    return ((WORD)rmr.ebx & 0x1FF) == (g.mi.mode & 0x1FF) && intel_intact();
+ }
+ 
+ /* the video BIOS data of the BIOS data area (40:49-40:66, 40:84-40:8A and
