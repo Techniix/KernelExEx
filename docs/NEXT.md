@@ -105,3 +105,9 @@ From Dell's setup guide and reviews (to confirm with kexinfo on the machine):
   port when IRQ 12 never comes; kexsdhc skips a full reset on an empty Ricoh slot and
   waits for the internal clock. Still to look at: WINUSB's INT 15h C2 answers (DOS
   boxes resetting the pad), its xHCI/EHCI stack vs ours, WINDISK's AHCI quirks.
+- tests/storage/sdtest.py could not be rerun on 2026-11-30: net-pci.img with its
+  -nodefaults/Cirrus/no-NIC machine now stops at a black screen or fatal exception 06
+  (001D:106A) at start, with the old kexsdhc too (so not the driver). With a PCnet NIC,
+  the CD drive and no -nodefaults it starts, but then asks to restart for new hardware,
+  which upsets the scripted wizard. The Ricoh change is Ricoh-only (QEMU's sdhci-pci is
+  1B36:0007), so the test would not have exercised it anyway. Fix the base image next.
