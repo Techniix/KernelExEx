@@ -659,6 +659,26 @@ def build_kextouch(b: Build):
          "0x0001003F,0x0001003C,0x00030001,0x00030004,0x00030008,0x00030009,0x000C0003,0x00010053,0x00010055,0x0001006C"])
 
 
+def build_kexdiag(b: Build):
+    """KEXDIAG.VXD: read-only physical memory and PCI configuration reads for kexinfo
+    (drivers/diag): a dynamic VxD on KEDCL."""
+    d = ROOT / "drivers/diag"
+    k = ROOT / "drivers/kedcl"
+    flags = [f"-I{d}", f"-I{k}", "-mgeneral-regs-only", "-fno-jump-tables", "-mno-stack-arg-probe",
+             "-fno-builtin", "-ffreestanding"]
+    objs = b.compile("kexdiag", [d / "kexdiag.c", k / "kexos_vxd.c", k / "kexos_common.c"], flags)
+    defs = b.obj / "defs" / "kexdiag.def"
+    defs.parent.mkdir(parents=True, exist_ok=True)
+    defs.write_text("LIBRARY KEXDIAG.dll\nEXPORTS\n    KEXDIAG_DDB @1 DATA\n")
+    pe = b.link("kexdiag", objs, [], base="0x10000000", entry="KEXDIAG_CTRL", defs=defs, ext=".pe")
+    out = run([sys.executable, ROOT / "toolchain/vxd/le_link.py", pe, b.out / "KEXDIAG.VXD", "--name", "KEXDIAG",
+               "--description", "KernelExEx read-only hardware diagnostics"])
+    print("  " + out.strip())
+    # the same VMM services KEDCL's VxD backend may call as kextouch's
+    run([sys.executable, ROOT / "toolchain/vxd/check_vxd.py", pe, b.out / "KEXDIAG.VXD", "--allow",
+         "0x0001003F,0x0001003C,0x00030001,0x00030004,0x00030008,0x00030009,0x000C0003,0x00010053,0x00010055,0x0001006C"])
+
+
 def build_kextouch_exe(b: Build):
     """kextouch.exe: KEXTOUCH.VXD's helper (wheel events, settings window, report)."""
     d = ROOT / "kextouch"
@@ -694,6 +714,8 @@ def build_kexmem(b: Build):
     run(["nasm", "-f", "bin", "-I", str(ROOT / "media/dos") + "/", "-o", b.out / "KEXMEM.SYS", ROOT / "media/dos/kexmem.asm"])
     # KEXLOG.COM: the install stick shows the end of Windows' start-up log with it
     run(["nasm", "-f", "bin", "-o", b.out / "KEXLOG.COM", ROOT / "media/dos/kexlog.asm"])
+    # KEXVBE.COM: the VESA mode list for the hardware report (kexinfo runs it)
+    run(["nasm", "-f", "bin", "-o", b.out / "KEXVBE.COM", ROOT / "media/dos/kexvbe.asm"])
     # KEXUNDO.COM: the install stick undoes the more-than-1-GB patch with it
     run(["nasm", "-f", "bin", "-o", b.out / "KEXUNDO.COM", ROOT / "media/dos/kexundo.asm"])
 
@@ -756,7 +778,7 @@ STEPS = {"kexcrt": build_kexcrt, "k32ord": build_k32ord, "core": build_core, "ge
          "kexbases": build_kexbases, "kexbasen": build_kexbasen, "sheet": build_sheet, "kexCOM": build_kexcom,
          "auxiliary": build_auxiliary, "verify": build_verify, "vxd": build_vxd,
          "kexwifi": build_kexwifi, "kexvmm": build_kexvmm, "kexfatp": build_kexfatp, "kexramt": build_kexramt, "kexram": build_kexram, "kexfat": build_kexfat,
-         "kexacpi": build_kexacpi, "kexpower": build_kexpower, "kexmem": build_kexmem, "kexinfo": build_kexinfo, "kexkeys": build_kexkeys, "kextouch": build_kextouch, "kextouchx": build_kextouch_exe, "kexmedia": build_kexmedia, "kexpatch": build_kexpatch}
+         "kexacpi": build_kexacpi, "kexpower": build_kexpower, "kexmem": build_kexmem, "kexinfo": build_kexinfo, "kexkeys": build_kexkeys, "kextouch": build_kextouch, "kexdiag": build_kexdiag, "kextouchx": build_kextouch_exe, "kexmedia": build_kexmedia, "kexpatch": build_kexpatch}
 
 
 def main():

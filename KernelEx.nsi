@@ -1011,8 +1011,12 @@ SectionEnd
 
 Section "Hardware report tool" SECKEXINFO
   ;kexinfo.exe: writes C:\KEXINFO.TXT (devices, IDs, resources, firmware, driver
-  ;logs) for bug reports
+  ;logs) for bug reports. KEXDIAG.VXD (loaded only while kexinfo runs) reads
+  ;graphics registers and PCI configuration for it, read only; KEXVBE.COM lists
+  ;the VESA BIOS's modes
   !insertmacro KexUpd "kexinfo\kexinfo.exe" "$INSTDIR" "kexinfo.exe"
+  !insertmacro KexUpd "kexinfo\KEXVBE.COM" "$INSTDIR" "KEXVBE.COM"
+  !insertmacro KexUpd "kexinfo\KEXDIAG.VXD" "$SYSDIR" "KEXDIAG.VXD"
   SetOutPath "$INSTDIR"
   !insertmacro MUI_STARTMENU_WRITE_BEGIN Application
     CreateDirectory "$SMPROGRAMS\$StartMenuFolder"
@@ -1910,6 +1914,8 @@ Section "Uninstall"
   ReadRegStr $0 HKLM "Software\KernelEx\Components" "KexInfo"
   StrCmp $0 "1" 0 un_kexinfo_done
     Delete "$INSTDIR\kexinfo.exe"
+    Delete "$INSTDIR\KEXVBE.COM"
+    Delete /REBOOTOK "$SYSDIR\KEXDIAG.VXD"
     Delete "$SMPROGRAMS\$StartMenuFolder\Hardware report.lnk"
   un_kexinfo_done:
   ReadRegStr $0 HKLM "Software\KernelEx\Components" "KexFat"

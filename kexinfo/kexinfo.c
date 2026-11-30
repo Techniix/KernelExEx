@@ -37,6 +37,8 @@ static void pf(const char *fmt, ...)
 	put(b);
 }
 
+#include "intelgfx.c"
+
 /* ---------------- system ---------------- */
 static void cpuid(unsigned leaf, unsigned *r)
 {
@@ -778,6 +780,8 @@ void entrypoint(void)
 				re = quiet = 1;
 			if ((c[1] | 0x20) == 'a' && (c[2] | 0x20) == 'l')
 				reinstall_disks = 1;
+			if ((c[1] | 0x20) == 'i' && (c[2] | 0x20) == 'n')
+				intel_force = 1;
 		}
 	GetWindowsDirectoryA(path, sizeof(path));
 	lstrcpyA(path + 3, "KEXINFO.TXT");
@@ -795,6 +799,9 @@ void entrypoint(void)
 	system_info();
 	firmware_info();
 	devices();
+	intel_gfx();
+	video_bios();
+	vbe_modes();
 	diag();
 	CloseHandle(out);
 	if (!quiet)
