@@ -7,6 +7,7 @@ Each build links to the `main` commit it was built from. The newest build is at 
 
 | Build | Zip | Source | What's new |
 |---|---|---|---|
+| 33 | [KernelExEx-1.0.0-testbuild33.zip](KernelExEx-1.0.0-testbuild33.zip) | [ce180c3](https://github.com/Techniix/KernelExEx/commit/ce180c3d420b14b55194bb653367fb3041c20a6a) | Intel graphics groundwork: read-only graphics diagnostics, VESA mode list, VBT and video BIOS dumps in the hardware report; includes builds 29-32 |
 | 32 | [KernelExEx-1.0.0-testbuild32.zip](KernelExEx-1.0.0-testbuild32.zip) | [59ed193](https://github.com/Techniix/KernelExEx/commit/59ed193011ac703d3779d6cb55a6734f96fce013) | SD card readers (Ricoh R5U822 and other SD host controllers), tested in QEMU; includes builds 29-31 |
 | 31 | [KernelExEx-1.0.0-testbuild31.zip](KernelExEx-1.0.0-testbuild31.zip) | [610a737](https://github.com/Techniix/KernelExEx/commit/610a737f36b60cd581b788eef155ca3af500f330) | Atheros Wi-Fi (AR9285 and others, OpenBSD athn) first try; includes builds 29-30 |
 | 30 | [KernelExEx-1.0.0-testbuild30.zip](KernelExEx-1.0.0-testbuild30.zip) | [a01648a](https://github.com/Techniix/KernelExEx/commit/a01648ad4c4330951d98b73e6d7b264b4a0c3ddc) | E6510 chipset: Intel 5 Series and Core i5 devices named (no more PCI Card); includes build 29 |
