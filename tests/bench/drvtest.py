@@ -56,7 +56,7 @@ CASES = {
         "nic": "user,model=e1000",
         "qemu": [],
         "files": ["{sys:kexem.sys}", "{sys:kexbsd.sys}", str(ROOT / "drivers/kexnet/kexem.inf")],
-        "expect": [r"kexbsd: framework ready", r"em0: .*address [0-9a-f]{2}(:[0-9a-f]{2}){5}"],
+        "expect": [r"kexbsd: framework ready", r"address [0-9a-f]{2}(:[0-9a-f]{2}){5}", r"em0: link up"],
         "forbid": [r"failed", r"panic"],
         "wait": 150,
         "play": False,
@@ -69,7 +69,7 @@ CASES = {
         "nic": "user,model=e1000",
         "qemu": [],
         "files": ["{sys:kexem.sys}", "{sys:kexbsd.sys}", str(ROOT / "drivers/kexnet/kexem.inf")],
-        "expect": [r"kexbsd: framework ready", r"em0: .*address [0-9a-f]{2}(:[0-9a-f]{2}){5}"],
+        "expect": [r"kexbsd: framework ready", r"address [0-9a-f]{2}(:[0-9a-f]{2}){5}", r"em0: link up"],
         "forbid": [r"failed", r"panic"],
         "wait": 150,
         "play": False,
@@ -143,6 +143,34 @@ def install_like_setup(raw, files, work):
     # without the driver index Windows reads every INF again
     for n in ("DRVIDX.BIN", "DRVDATA.BIN"):
         subprocess.run(["mdel", "-i", f"{raw}@@{OFF}", f"::/WINDOWS/INF/{n}"], capture_output=True)
+    forget_devices(raw, stage, work)
+
+
+def forget_devices(raw, stage, work):
+    """devices the image already knows without a driver (problem 28: the case's device met
+    the base image before) are offered no driver again; setup's kexinfo /reinstall makes
+    Windows forget them. Here: their Enum keys deleted once, at the next start (AUTOEXEC)"""
+    sys.path.insert(0, str(ROOT / "tests" / "tools"))
+    import w9xreg
+    ids = set()
+    for inf in (stage / "infother").glob("*.inf"):
+        ids |= {m.upper() for m in re.findall(r"PCI\\(VEN_[0-9A-Fa-f]{4}&DEV_[0-9A-Fa-f]{4})", inf.read_text("latin-1"))}
+    dat = work / "system.dat"
+    subprocess.run(["mcopy", "-n", "-i", f"{raw}@@{OFF}", "::/WINDOWS/SYSTEM.DAT", str(dat)], check=True,
+                   capture_output=True)
+    keys = sorted({name for name, _ in w9xreg.records(dat.read_bytes())
+                   if any(name.upper().startswith(i + "&") or name.upper() == i for i in ids)})
+    if not keys:
+        return
+    print("forget (problem 28 in the base image): " + ", ".join(keys))
+    ae = subprocess.run(["mtype", "-i", f"{raw}@@{OFF}", "::/AUTOEXEC.BAT"], capture_output=True).stdout
+    rg = b"C:\\WINDOWS\\REGEDIT.EXE /L:C:\\WINDOWS\\SYSTEM.DAT /R:C:\\WINDOWS\\USER.DAT /D "
+    add = b"".join(b"IF EXIST C:\\KEXONCE.FLG " + rg + b"HKEY_LOCAL_MACHINE\\Enum\\PCI\\" + k.encode() + b"\r\n"
+                   for k in keys) + b"IF EXIST C:\\KEXONCE.FLG DEL C:\\KEXONCE.FLG\r\n"
+    (work / "ae.bat").write_bytes(ae.rstrip(b"\r\n\x1a") + b"\r\n" + add)
+    (work / "once.flg").write_bytes(b"1")
+    mtools("mcopy", "-o", "-i", f"{raw}@@{OFF}", str(work / "ae.bat"), "::/AUTOEXEC.BAT")
+    mtools("mcopy", "-o", "-i", f"{raw}@@{OFF}", str(work / "once.flg"), "::/KEXONCE.FLG")
 
 
 class Vm:
@@ -307,8 +335,9 @@ def main():
             vm.shot(work / "found.png")
             # the New Hardware wizard, if it shows: Next (search), Next (found ours),
             # Next (copy), Finish; then the restart question: yes
-            for _ in range(4):
+            for i in range(4):
                 vm.key("ret", 15)
+                vm.shot(work / f"wiz{i}.png")
             vm.key("y", 200)
             first_start_hang()
             vm.key("ret", 1)
