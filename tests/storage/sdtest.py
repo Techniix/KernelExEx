@@ -3,8 +3,8 @@
 on a persistent disk so a power cycle (QEMU's first-start hang) loses nothing.
 
 usage: sdtest.py PHASE [--mpd FILE]
-  prep    : copy the base image, put kexsdhc.mpd/.inf in C:\\KEXDRV, make the card
-  install : boot, Add New Hardware with Have Disk (C:\\KEXDRV), restart
+  prep    : copy the base image, put kexsdhc.mpd/.inf where setup puts them
+  install : boot; New Hardware finds the driver (put where setup puts it), restart
   boot    : start (power cycling the first-start hang), choose Normal, log on
   copy    : boot, copy every file from the card's drive to C:\\SDCOPY and one
             file back to the card, then shut the VM off
@@ -28,7 +28,7 @@ D = W / "disk.img"
 I = f"{D}@@32256"
 SOCK = str(W / "mon.sock")
 VMDIR = Path("/home/claude/vm")
-BASE = VMDIR / "net-pci.img"
+BASE = Path(os.environ.get("VM_BASE", str(VMDIR / "settled-cirrus-pcnet.img")))
 
 
 def mt(*a):
@@ -36,17 +36,18 @@ def mt(*a):
 
 
 def qemu(cd=False):
-    # -nodefaults: no empty CD-ROM drive (a drive letter that is never ready)
     # QEMU 8.2 does not resume SDMA paused at a buffer boundary (fixed in QEMU
     # master, autumn 2026), which kexsdhc relies on: set QEMU to a newer build
-    a = [os.environ.get("QEMU", "qemu-system-i386"), "-nodefaults", "-M", "pc", "-cpu", "pentium2", "-m", "256", "-rtc", "base=localtime",
-         "-drive", f"file={D},format=raw,if=ide,index=0", "-boot", "c", "-vga", "cirrus", "-nic", "none",
+    # the machine settled-cirrus-pcnet.img was settled on (Cirrus, PCnet at 03.0, the
+    # CD in its drive, so that drive letter is "ready" for the batch file): since
+    # 2026-11-30 net-pci.img with -nodefaults and no NIC stops at start
+    a = [os.environ.get("QEMU", "qemu-system-i386"), "-M", "pc", "-cpu", "pentium2", "-m", "256", "-rtc", "base=localtime",
+         "-drive", f"file={D},format=raw,if=ide,index=0", "-boot", "c", "-vga", "cirrus",
+         "-nic", "none", "-device", "pcnet,addr=03.0", "-cdrom", "/home/claude/w98/ko_win98_se_oem.iso",
          "-display", "none", "-monitor", f"unix:{SOCK},server,nowait",
          "-chardev", f"file,id=dbg,path={W / 'debug.log'},append=on", "-device", "isa-debugcon,chardev=dbg",
          "-device", "sdhci-pci", "-drive", f"if=none,id=sdcard,file={W / 'sd.img'},format=raw",
          "-device", "sd-card,drive=sdcard"]
-    if cd:
-        a += ["-cdrom", "/home/claude/w98/ko_win98_se_oem.iso"]
     return subprocess.Popen(a, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
 
 
@@ -99,27 +100,29 @@ def main():
     mpd = Path(sys.argv[sys.argv.index("--mpd") + 1]) if "--mpd" in sys.argv else Path("/tmp/kexstor-dbg/kexsdhc.mpd")
     if phase == "prep":
         W.mkdir(exist_ok=True)
-        subprocess.run(["cp", str(BASE), str(D)], check=True)
-        subprocess.run(["mmd", "-i", I, "::/KEXDRV"], capture_output=True)
-        mt("mcopy", "-o", "-i", I, str(mpd), "::/KEXDRV/KEXSDHC.MPD")
-        mt("mcopy", "-o", "-i", I, str(ROOT / "drivers/storage/sdhc/kexsdhc.inf"), "::/KEXDRV/KEXSDHC.INF")
+        subprocess.run(["cp", "--sparse=always", str(BASE), str(D)], check=True)
+        # as setup installs it (toolchain/infother.py): the driver in IOSUBSYS, the INF
+        # without CopyFiles in the INF folder, the driver index deleted
+        sys.path.insert(0, str(ROOT / "toolchain"))
+        import infother
+        st = W / "stage"
+        (st / "drv").mkdir(parents=True, exist_ok=True)
+        subprocess.run(["cp", str(mpd), str(st / "drv" / "kexsdhc.mpd")], check=True)
+        subprocess.run(["cp", str(ROOT / "drivers/storage/sdhc/kexsdhc.inf"), str(st / "drv" / "kexsdhc.inf")], check=True)
+        infother.process(st / "drv" / "kexsdhc.inf", st, st / "infother")
+        mt("mcopy", "-o", "-i", I, str(mpd), "::/WINDOWS/SYSTEM/IOSUBSYS/KEXSDHC.MPD")
+        mt("mcopy", "-o", "-i", I, str(st / "infother" / "kexsdhc.inf"), "::/WINDOWS/INF/KernelExExkexsdhc.inf")
+        for f in ("DRVIDX.BIN", "DRVDATA.BIN"):
+            subprocess.run(["mdel", "-i", I, f"::/WINDOWS/INF/{f}"], capture_output=True)
         (W / "debug.log").write_bytes(b"")
         if not (W / "sd.img").exists():
             raise SystemExit("make /tmp/sdtest/sd.img first (64 MB, one FAT16 partition at 1 MB with F1..F6.BIN)")
     elif phase == "install":
         q, vm = boot(cd=True)
-        # New Hardware: Next, "specify a location", Have Disk path
+        # New Hardware finds our INF in the INF folder: Next until it is done
         time.sleep(15)
-        # location page; "updated driver"; "ready to install"; the driver database
-        # build and copy (a minute or two); finish
-        steps = [("ret", 4), ("alt-f", 1), ("alt-l", 1), ("tab", 1), ("type", 1), ("ret", 20),
-                 ("ret", 10), ("ret", 150), ("ret", 15)]
-        for n, (k, t) in enumerate(steps):
-            if k == "type":
-                vm.type("C:\\KEXDRV")
-                time.sleep(t)
-            else:
-                vm.key(k, t)
+        for n in range(7):
+            vm.key("ret", 15)
             shot(vm, f"s{n:02d}")
         vm.key("y", 90)     # restart: Windows writes the registry while shutting down
         stop(q)

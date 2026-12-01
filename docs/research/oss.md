@@ -1,0 +1,25 @@
+# Open-source Windows 9x work we can build on (checked 2026-11-30)
+
+Rule: look here (and search again) before writing a driver from scratch. Licences
+decide how a project can be used:
+- GPLv2-compatible (GPL-2.0-or-later, LGPL, MIT, BSD, ISC, zlib, MPL-2.0): code may go
+  into our GPLv2 files, with credit (CREDITS.md and the file's header).
+- GPLv3-only: never inside our GPLv2 files (the KernelEx core is GPLv2-only, the touchpad
+  code is Linux-derived GPLv2-only). A GPLv3 program can ship beside ours as a separate
+  program (mere aggregation), built from its source with our changes kept GPLv3, as WINVBE
+  is; its ideas can be rewritten in our own code.
+
+| Project | What | Licence | How we use it |
+|---|---|---|---|
+| ages2001/WINVBE | VESA display driver (DIB engine, DirectDraw HAL, software D3D7, OpenGL 2.1 ICD) | GPLv3 | shipped (build 34) as a separate program with our Intel native-panel patch |
+| ages2001/WINUSB | USB stack for DOS/Win1-ME, PS/2 and I2C/SMBus touchpads | GPLv3 | ideas: aux polling fallback, INT 15h C2 answers (kextouch) |
+| ages2001/MMCSDNT | SD/MMC SCSI miniport (9x/NT), quirk table | GPLv3 | ideas: Ricoh no-card reset quirk (kexsdhc) |
+| ages2001/WINDISK, AHCINT, IDENT | IDE/AHCI/NVMe/SD for 9x/NT | GPLv3 | compared with kexahci (handoff, COMRESET, SUD/POD: ours has them); RAID-metadata hiding is an idea for later |
+| andrew-hoffman/WDMHDA | HD Audio WDM driver for 98SE/ME | MIT | PCI quirks (Intel PCH no-snoop, ICH6/7 link mode, ATI/nVidia snoop, TCSEL) in kexhda; next: its codec quirks and multi-codec links (HDMI audio) |
+| yeokm1/xhci98 | xHCI (USB 3.x, USB4) host controller driver for 98SE-10 | GPL-2.0-or-later (Stor98 NVMe: BSD-3) | candidate component for xHCI-only machines (the E6510 has none) |
+| yeokm1/usb-wdm-free | free USB class drivers (audio, MIDI, webcam, Ethernet, serial, printing, AX88179) | GPLv2 | candidates beside kexehci (needs isochronous transfers for audio/webcams) |
+| JHRobotics/vmdisp9x | VM/VESA display drivers | MIT | our earlier VESA driver; source of our Intel code |
+| JHRobotics/softgpu, mesa9x, wine9x | Mesa (current, llvmpipe) and Wine's D3D for 9x | MIT / LGPL | later: newer OpenGL and D3D8/9 on top of a display driver |
+| michaeldale/velocity9x | S3 ViRGE/Trio accelerated driver | see repo | not for our hardware yet |
+| OpenBSD/FreeBSD | network, Wi-Fi, USB device drivers | ISC/BSD | kexbsd (em, urtwn, rtwn, athn, ...) |
+| Linux | touchpad protocols, quirk facts | GPLv2-only | kextouch (GPLv2-only files) |

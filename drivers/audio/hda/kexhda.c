@@ -1279,6 +1279,84 @@ static NTSTATUS NTAPI start_device(PDEVICE_OBJECT dev, PIRP irp, PRESOURCELIST r
 	return st;
 }
 
+/* ---- PCI configuration quirks ---------------------------------------------------------
+ * Before the controller is used, as Linux's hda_intel and Andrew Hoffman's WDMHDA (MIT,
+ * github.com/andrew-hoffman/WDMHDA) do; the list follows WDMHDA's:
+ *  - Intel PCH/SCH (5 Series 3B56 in the Latitude E6510 and later): no-snoop
+ *    transactions off (DEVC 78h bit 11). With it on, the controller reads the sound
+ *    buffer past the CPU cache: stale data, garbled or no sound (WDMHDA's fix for
+ *    "Intel PCH platforms");
+ *  - Intel ICH6/ICH7: HD Audio link mode (40h bit 0), in case the BIOS left AC'97;
+ *  - ATI/AMD south bridges: snooping on (42h bits 0-2); their HDMI parts: off;
+ *  - nVidia MCP: coherent transactions (4Eh bits 0-3);
+ *  - all but ATI: traffic class 0 (TCSEL 44h bits 0-2), against crackling.
+ */
+static void cfg_mask(ULONG bus, ULONG sn, ULONG reg, ULONG width, ULONG keep, ULONG set)
+{
+	UCHAR cfg[0x80];
+	ULONG v = 0, i;
+	if (HalGetBusData(PCIConfiguration, bus, sn, cfg, sizeof(cfg)) < reg + width)
+		return;
+	for (i = width; i-- > 0;)
+		v = (v << 8) | cfg[reg + i];
+	if (((v & keep) | set) == v)
+		return;
+	DPRINT("kexhda: PCI %02lx: %lx -> %lx\n", reg, v, (v & keep) | set);
+	v = (v & keep) | set;
+	HalSetBusDataByOffset(PCIConfiguration, bus, sn, &v, reg, width);
+}
+
+static int dev_in(USHORT d, const USHORT *list)
+{
+	for (; *list; list++)
+		if (*list == d)
+			return 1;
+	return 0;
+}
+
+static void pci_quirks(ULONG phys)
+{
+	static const USHORT ich_plain[] = { 0x269a, 0x284b, 0x2911, 0x293e, 0x293f, 0x3a3e, 0x3a6e, 0 };
+	static const USHORT ati_sb[] = { 0x437b, 0x4383, 0x780d, 0x1457, 0x1487, 0x157a, 0x15e3, 0 };
+	static const USHORT ati_hdmi[] = { 0x0002, 0x1308, 0x15b3, 0 };
+	static const USHORT nv_mcp[] = { 0x026c, 0x0371, 0x03e4, 0x03f0, 0x044a, 0x044b, 0x055c, 0x055d, 0x0774,
+	                                 0x0775, 0x0776, 0x0777, 0x07fc, 0x07fd, 0x0ac0, 0x0ac1, 0x0ac2, 0x0ac3,
+	                                 0x0d94, 0x0d95, 0x0d96, 0x0d97, 0 };
+	ULONG bus, slot;
+	for (bus = 0; bus < 8; bus++)
+		for (slot = 0; slot < 256; slot++)
+		{
+			UCHAR cfg[0x40];
+			PCI_SLOT_NUMBER sn;
+			USHORT v, d;
+			sn.u.AsULONG = 0;
+			sn.u.bits.DeviceNumber = slot >> 3;
+			sn.u.bits.FunctionNumber = slot & 7;
+			if (HalGetBusData(PCIConfiguration, bus, sn.u.AsULONG, cfg, sizeof(cfg)) < sizeof(cfg) ||
+			    *(PUSHORT) cfg == 0xffff || cfg[0x0b] != 0x04 || cfg[0x0a] != 0x03)
+				continue;
+			if ((*(PULONG) (cfg + 0x10) & ~0xFu) != phys)
+				continue;
+			v = *(PUSHORT) cfg;
+			d = *(PUSHORT) (cfg + 2);
+			DPRINT("kexhda: controller %04x:%04x at %lu:%lu.%lu\n", v, d, bus, slot >> 3, slot & 7);
+			if (v == 0x8086 && (d == 0x2668 || d == 0x27d8))
+				cfg_mask(bus, sn.u.AsULONG, 0x40, 1, 0xfe, 0x01);
+			else if (v == 0x8086 && !dev_in(d, ich_plain))
+				cfg_mask(bus, sn.u.AsULONG, 0x78, 2, (USHORT) ~(1u << 11), 0);
+			else if ((v == 0x1002 || v == 0x1022) && dev_in(d, ati_sb))
+				cfg_mask(bus, sn.u.AsULONG, 0x42, 1, (UCHAR) ~0x07u, 0x02);   /* as Linux */
+			else if ((v == 0x1002 || v == 0x1022) && dev_in(d, ati_hdmi))
+				cfg_mask(bus, sn.u.AsULONG, 0x42, 1, (UCHAR) ~0x07u, 0);
+			else if (v == 0x10de && dev_in(d, nv_mcp))
+				cfg_mask(bus, sn.u.AsULONG, 0x4e, 1, 0xf0, 0x0f);
+			if (v != 0x1002)
+				cfg_mask(bus, sn.u.AsULONG, 0x44, 1, 0xf8, 0);
+			return;
+		}
+	DPRINT("kexhda: controller at %08lx not found in PCI space\n", phys);
+}
+
 static NTSTATUS start_body(PDEVICE_OBJECT dev, PIRP irp, PRESOURCELIST res)
 {
 	ADAPTER *ad = &g_ad;
@@ -1302,6 +1380,7 @@ static NTSTATUS start_body(PDEVICE_OBJECT dev, PIRP irp, PRESOURCELIST res)
 	if (!ad->mmio)
 		return STATUS_INSUFFICIENT_RESOURCES;
 	DPRINT("kexhda: registers at %08lx\n", mem->u.Memory.Start.LowPart);
+	pci_quirks(mem->u.Memory.Start.LowPart);
 	st = hw_init(ad);
 	if (!NT_SUCCESS(st))
 		return st;

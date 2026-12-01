@@ -117,3 +117,10 @@ From Dell's setup guide and reviews (to confirm with kexinfo on the machine):
   start so its handler runs before VMOUSE's/SHELL's: the test passes. Base image for
   such tests: /home/claude/vm/settled-cirrus-pcnet.img (net-pci.img settled on the
   Cirrus + PCnet + CD machine, no -nodefaults).
+- Tests now use /home/claude/vm/settled-cirrus-pcnet.img (net-pci.img settled on the
+  Cirrus + PCnet + CD machine; mouse back on MSMOUSE). sdtest.py installs as setup does
+  (infother INF in INF, driver index deleted) and passes with QEMU 8.2 (2026-11-30);
+  drvtest.py --inf does the same for any case (hda passes).
+- kexhda: PCI quirks from WDMHDA (MIT): Intel PCH no-snoop off (the E6510's 3B56),
+  ICH6/7 link mode, ATI/nVidia snoop, TCSEL 0. docs/research/oss.md lists the projects
+  to check before writing anything new.

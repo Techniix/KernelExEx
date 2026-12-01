@@ -108,6 +108,43 @@ CASES = {
 }
 
 
+def install_like_setup(raw, files, work):
+    """as setup does it (toolchain/infother.py): each INF without its CopyFiles in the INF
+    folder, the files where the INF would have put them"""
+    sys.path.insert(0, str(ROOT / "toolchain"))
+    import infother
+    import shutil
+    stage = work / "stage"
+    shutil.rmtree(stage, ignore_errors=True)
+    (stage / "drv").mkdir(parents=True)
+    for f in files:
+        shutil.copy(f, stage / "drv" / Path(f).name.lower())
+    dirs = {"$WINDIR": "WINDOWS", "$SYSDIR": "WINDOWS/SYSTEM"}
+    for inf in (stage / "drv").glob("*.inf"):
+        base, lines, _ = infother.process(inf, stage, stage / "infother")
+        src = None
+        for ln in lines:
+            m = re.search(r'File /oname=\$0 "([^"]+)"', ln)
+            if m:
+                src = stage / m.group(1).replace("\\", "/")
+            m = re.search(r'Rename /REBOOTOK \$0 "([^"]+)"', ln)
+            if m and src:
+                d = m.group(1).replace("\\", "/")
+                for k, v in dirs.items():
+                    d = d.replace(k, v)
+                parent = d.rsplit("/", 1)[0]
+                parts = parent.split("/")
+                for i in range(1, len(parts) + 1):
+                    subprocess.run(["mmd", "-i", f"{raw}@@{OFF}", "::/" + "/".join(parts[:i])], capture_output=True)
+                mtools("mcopy", "-o", "-i", f"{raw}@@{OFF}", str(src), "::/" + d)
+                src = None
+        mtools("mcopy", "-o", "-i", f"{raw}@@{OFF}", str(stage / "infother" / f"{base}.inf"),
+               f"::/WINDOWS/INF/KernelExEx{base}.inf")
+    # without the driver index Windows reads every INF again
+    for n in ("DRVIDX.BIN", "DRVDATA.BIN"):
+        subprocess.run(["mdel", "-i", f"{raw}@@{OFF}", f"::/WINDOWS/INF/{n}"], capture_output=True)
+
+
 class Vm:
     def __init__(self, sock):
         self.sock = sock
@@ -184,13 +221,17 @@ def main():
     ap.add_argument("case", nargs="?")
     ap.add_argument("--sys", action="append", default=[], help="driver binary to test (default: build dirs)")
     ap.add_argument("--keep", action="store_true", help="leave QEMU running")
+    ap.add_argument("--inf", action="store_true",
+                    help="install from the INF folder (as setup does) instead of the wizard's Have Disk")
     ap.add_argument("--list", action="store_true")
     a = ap.parse_args()
     if a.list or not a.case:
         for k, v in CASES.items():
             print(f"{k:8} {v['what']}")
         return 0
-    case = CASES[a.case]
+    case = dict(CASES[a.case])
+    if a.inf:
+        case["install"] = "inf"
     work = WORK / a.case
     work.mkdir(parents=True, exist_ok=True)
     img, log, sock = work / "disk.qcow2", work / "debug.log", work / "mon.sock"
@@ -218,8 +259,11 @@ def main():
     mtools("mmd", "-i", f"{raw}@@{OFF}", "::/KEXDRV")
     for f in files:
         mtools("mcopy", "-o", "-i", f"{raw}@@{OFF}", str(f), "::/KEXDRV/")
-        if case.get("install") == "inf":   # where Windows looks by itself (files beside the INF)
-            mtools("mcopy", "-o", "-i", f"{raw}@@{OFF}", str(f), "::/WINDOWS/INF/")
+    if case.get("install") == "inf":
+        install_like_setup(raw, files, work)
+        # as setup does: without the driver index Windows reads every INF again
+        for n in ("DRVIDX.BIN", "DRVDATA.BIN"):
+            subprocess.run(["mdel", "-i", f"{raw}@@{OFF}", f"::/WINDOWS/INF/{n}"], capture_output=True)
     qemu = ["qemu-system-i386", "-M", "pc", "-cpu", "pentium2", "-m", "256", "-rtc", "base=localtime",
             "-drive", f"file={raw},format=raw,if=ide,index=0", "-boot", "c", "-vga", "cirrus",
             "-nic", case.get("nic", "user,model=pcnet"), "-display", "none", "-monitor", f"unix:{sock},server,nowait",
@@ -261,6 +305,10 @@ def main():
         if case.get("install") == "inf":
             # Windows installs from our INF and asks to restart: yes; then the driver runs
             vm.shot(work / "found.png")
+            # the New Hardware wizard, if it shows: Next (search), Next (found ours),
+            # Next (copy), Finish; then the restart question: yes
+            for _ in range(4):
+                vm.key("ret", 15)
             vm.key("y", 200)
             first_start_hang()
             vm.key("ret", 1)
