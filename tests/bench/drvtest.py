@@ -36,6 +36,9 @@ OFF = int(os.environ.get("VM_PART_OFFSET", "32256"))
 CD = os.environ.get("VM_CD", "/home/claude/w98/ko_win98_se_oem.iso")
 
 # ---- the cases ---------------------------------------------------------------------------
+# usb-wdm-free's released files (toolchain/fetch_usbwdm.py's checkout)
+USBWDM_FREE = "/home/claude/build/usbwdm.src/free"
+
 CASES = {
     "hda": {
         "what": "kexhda.sys on QEMU's Intel HD Audio (ICH6) with a generic output codec",
@@ -117,6 +120,23 @@ CASES = {
         "play": True,
         "install": "inf",
         # after kexehci's restart: the audio device's wizard (Windows' usbaudio, from the CD)
+        "post_pages": 10,
+    },
+    "uaudio-uac1": {
+        "what": "kexehci isochronous + composite: QEMU's USB audio at high speed (tests/usb/qemu-usb-audio-hs.patch) on EHCI, usb-wdm-free's uac1 plays TADA.WAV",
+        "qemu_bin": "/tmp/qemu-new",
+        # our QEMU build has no user networking: the image's PCnet card, unconnected
+        "nic": "none",
+        "qemu": ["-device", "pcnet,addr=03.0", "-audiodev", "wav,id=snd0,path={work}/out.wav", "-device", "ich9-usb-ehci1,id=ehci",
+                 "-device", "usb-audio,bus=ehci.0,highspeed=on,audiodev=snd0"],
+        "files": ["{sys:kexehci.sys}", str(ROOT / "drivers/usb/ehci/kexehci.inf"),
+                  USBWDM_FREE + "/audio/uac1/w98se/uac1wdm.sys", USBWDM_FREE + "/audio/uac1/w98se/uac1wdm.inf"],
+        "expect": [],
+        "forbid": [],
+        "wait": 60,
+        "play": True,
+        "install": "inf",
+        # after kexehci's restart: the audio device's wizard (uac1, Windows' KS parts from the CD)
         "post_pages": 10,
     },
     "ehci-storage": {

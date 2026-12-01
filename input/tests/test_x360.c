@@ -1,5 +1,6 @@
 /* Host tests for the Xbox 360 packet translation (input/kexpad/x360.c). */
 #include "../kexpad/x360.h"
+#include "../kexpad/xpad98/xpcore.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -71,5 +72,33 @@ int main(void)
 	CHECK(rum[1] == 8 && rum[3] == 255 && rum[4] == 10);
 
 	printf(fails ? "x360: %d FAILED\n" : "x360: all tests passed\n", fails);
+	/* Xbox One/Series (GIP, via xpad98's parser): Menu + A, dpad down, LT full, left stick
+	 * full up, idle the same as the 360 path */
+	{
+		XP_PAD pad;
+		XU8 g[18], ack[16];
+		unsigned acklen;
+		memset(&pad, 0, sizeof(pad));
+		memset(g, 0, sizeof(g));
+		g[0] = 0x20; g[3] = 14;
+		CHECK(XpGipParse(g, 18, &pad, ack, &acklen) & XP_EV_DATA);
+		CHECK(pad_translate(&pad, r) == 1);
+		CHECK(r[0] == 0 && r[2] == 8 && r[3] == 0x00 && r[4] == 0x80 && r[5] == 0xFF && r[6] == 0x7F);
+		g[4] = 0x04 | 0x10;                  /* Menu (Start), A */
+		g[5] = 0x02;                         /* dpad down */
+		g[6] = 0xFF; g[7] = 0x03;            /* LT = 1023 */
+		g[12] = 0xFF; g[13] = 0x7F;          /* LY = 32767 (up) */
+		CHECK(XpGipParse(g, 18, &pad, ack, &acklen) & XP_EV_DATA);
+		pad_translate(&pad, r);
+		CHECK(r[0] == (1 | 0x80) && r[2] == 4 && r[11] == 255);
+		CHECK(r[5] == 0x00 && r[6] == 0x00);  /* Y full up = 0, as the 360 path */
+		/* the Guide report asks for an acknowledgement */
+		memset(g, 0, sizeof(g));
+		g[0] = 0x07; g[1] = 0x30; g[2] = 5; g[3] = 2; g[4] = 1;
+		CHECK(XpGipParse(g, 6, &pad, ack, &acklen) & XP_EV_ACK);
+		CHECK(acklen == 13 && ack[2] == 5);
+		pad_translate(&pad, r);
+		CHECK(r[1] & 0x04);                   /* Guide = button 11 */
+	}
 	return fails != 0;
 }

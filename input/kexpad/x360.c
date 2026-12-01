@@ -138,3 +138,34 @@ void x360_rumble_packet(unsigned char strong, unsigned char weak, unsigned char 
 	out[4] = weak;
 	out[5] = out[6] = out[7] = 0x00;
 }
+
+/* the button bits of XP_PAD are the report's order (A B X Y LB RB Back Start LS RS Guide) */
+#include "xpad98/xpcore.h"
+int pad_translate(const struct XP_PAD *pad, unsigned char report[X360_REPORT_SIZE])
+{
+	unsigned b = pad->Buttons & 0x7FF, hat, tmax = pad->TriggerMax ? pad->TriggerMax : 255;
+	int up = (pad->Dpad & XP_D_UP) != 0, down = (pad->Dpad & XP_D_DOWN) != 0;
+	int left = (pad->Dpad & XP_D_LEFT) != 0, right = (pad->Dpad & XP_D_RIGHT) != 0;
+	report[0] = (unsigned char) (b & 0xFF);
+	report[1] = (unsigned char) (b >> 8);
+	if (up && down) up = down = 0;
+	if (left && right) left = right = 0;
+	if (up && right) hat = 1;
+	else if (right && down) hat = 3;
+	else if (down && left) hat = 5;
+	else if (left && up) hat = 7;
+	else if (up) hat = 0;
+	else if (right) hat = 2;
+	else if (down) hat = 4;
+	else if (left) hat = 6;
+	else hat = 8;
+	report[2] = (unsigned char) hat;
+	/* XP_PAD's Y is already HID's (down = positive): centre at 32768 like the 360 path */
+	put16(report + 3, pad->LX + 32768);
+	put16(report + 5, pad->LY + 32768);
+	put16(report + 7, pad->RX + 32768);
+	put16(report + 9, pad->RY + 32768);
+	report[11] = (unsigned char) ((unsigned) pad->LT * 255 / tmax);
+	report[12] = (unsigned char) ((unsigned) pad->RT * 255 / tmax);
+	return 1;
+}

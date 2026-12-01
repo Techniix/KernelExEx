@@ -20,9 +20,10 @@
 #include <usbioctl.h>
 #include "hidmini.h"
 #include "x360.h"
+#include "xpad98/xpcore.h"   /* Xbox One/Series (GIP), from usb-wdm-free's xpad98 */
 
 #define KEXPAD_TAG 'dpxK'
-#define XFER_SIZE 32
+#define XFER_SIZE 64   /* GIP input reports are longer than the 360's 20 bytes */
 
 typedef struct
 {
@@ -34,6 +35,9 @@ typedef struct
 	int removed;
 	LONG out_busy;
 	unsigned char rumble[2];   /* last strong/weak sent */
+	int gip;                   /* Xbox One/Series protocol (interface ff/47/d0) */
+	UCHAR gip_seq;             /* GIP sequence number of our next packet */
+	XP_PAD xp;                 /* GIP: the pad's state so far */
 } PAD;
 
 typedef struct
@@ -46,7 +50,7 @@ typedef struct
 typedef struct
 {
 	struct _URB_BULK_OR_INTERRUPT_TRANSFER urb;
-	unsigned char buf[8];
+	unsigned char buf[24];   /* 360 LED/rumble 3-8 bytes, GIP acks and rumble 13 */
 } WRITE_CTX;
 
 static PAD *pad_of(PDEVICE_OBJECT fdo)
@@ -157,6 +161,37 @@ static void send_out(PDEVICE_OBJECT fdo, const unsigned char *data, ULONG len)
 	IoCallDriver(lower, irp);
 }
 
+/* PASSIVE_LEVEL: a packet to the pad, waiting for it (the GIP start sequence) */
+static NTSTATUS send_out_sync(PDEVICE_OBJECT fdo, const unsigned char *data, ULONG len)
+{
+	PAD *p = pad_of(fdo);
+	struct _URB_BULK_OR_INTERRUPT_TRANSFER urb;
+	unsigned char buf[64];
+	if (!p->out_pipe || len > sizeof(buf))
+		return STATUS_INVALID_PARAMETER;
+	copy(buf, data, len);
+	zero(&urb, sizeof(urb));
+	UsbBuildInterruptOrBulkTransferRequest((PURB) &urb, (USHORT) sizeof(urb), p->out_pipe, buf, NULL, len,
+	                                       USBD_TRANSFER_DIRECTION_OUT, NULL);
+	return submit_urb_sync(fdo, (PURB) &urb);
+}
+
+/* Xbox One/Series pads stay silent until they get the start packets (Linux xpad's
+ * xboxone_init_packets[], as xpad98 iterates them); each carries our sequence number */
+static void gip_start(PDEVICE_OBJECT fdo)
+{
+	PAD *p = pad_of(fdo);
+	unsigned cursor = 0, n;
+	XU8 pkt[64];
+	zero(&p->xp, sizeof(p->xp));   /* centred, nothing pressed */
+	p->xp.TriggerMax = 1023;
+	while ((n = XpGipNextInit(p->dev.idVendor, p->dev.idProduct, &cursor, pkt)) != 0)
+	{
+		pkt[2] = p->gip_seq++;
+		send_out_sync(fdo, pkt, n);
+	}
+}
+
 /* ---- device start ----------------------------------------------------- */
 
 #define MAX_IF 8
@@ -187,8 +222,15 @@ static NTSTATUS select_config(PDEVICE_OBJECT fdo)
 		ExFreePool(cfg);
 		return st;
 	}
-	/* the game pad interface: vendor class 0xFF, subclass 0x5D, protocol 0x01 */
+	/* the game pad interface: vendor class 0xFF, subclass 0x5D, protocol 0x01 (Xbox 360),
+	 * or 0xFF/0x47/0xD0 (Xbox One and Series: GIP, interface 0) */
 	ifd = USBD_ParseConfigurationDescriptorEx(cfg, cfg, -1, -1, 0xFF, 0x5D, 0x01);
+	p->gip = 0;
+	if (!ifd)
+	{
+		ifd = USBD_ParseConfigurationDescriptorEx(cfg, cfg, 0, 0, 0xFF, 0x47, 0xD0);
+		p->gip = ifd != NULL;
+	}
 	if (!ifd)
 		ifd = USBD_ParseConfigurationDescriptorEx(cfg, cfg, 0, 0, -1, -1, -1);
 	if (!ifd)
@@ -284,7 +326,12 @@ static NTSTATUS NTAPI pnp(PDEVICE_OBJECT fdo, PIRP irp)
 		if (NT_SUCCESS(st))
 		{
 			st = select_config(fdo);
-			if (NT_SUCCESS(st))
+			if (NT_SUCCESS(st) && p->gip)
+			{
+				gip_start(fdo);
+				p->started = 1;
+			}
+			else if (NT_SUCCESS(st))
 			{
 				unsigned char led[3];
 				p->started = 1;
@@ -341,7 +388,18 @@ static NTSTATUS NTAPI read_done(PDEVICE_OBJECT dev, PIRP irp, PVOID context)
 	if (NT_SUCCESS(irp->IoStatus.Status) && !p->removed)
 	{
 		unsigned char report[X360_REPORT_SIZE];
-		if (!x360_translate(ctx->buf, ctx->urb.TransferBufferLength, report))
+		int have;
+		if (p->gip)
+		{
+			XU8 ack[16];
+			unsigned acklen = 0, ev = XpGipParse(ctx->buf, ctx->urb.TransferBufferLength, &p->xp, ack, &acklen);
+			if ((ev & XP_EV_ACK) && acklen)
+				send_out(ctx->fdo, ack, acklen);
+			have = (ev & XP_EV_DATA) && pad_translate(&p->xp, report);
+		}
+		else
+			have = x360_translate(ctx->buf, ctx->urb.TransferBufferLength, report);
+		if (!have)
 		{
 			/* LED, rumble or link status packet: read again with the same IRP */
 			submit_read(ctx->fdo, irp, ctx);
@@ -373,11 +431,25 @@ static NTSTATUS write_report(PDEVICE_OBJECT fdo, PIRP irp)
 	PAD *p = pad_of(fdo);
 	if (xfer && xfer->buf && xfer->len >= 2)
 	{
-		unsigned char pkt[8];
+		unsigned char pkt[13];
 		p->rumble[0] = xfer->buf[xfer->len - 2];
 		p->rumble[1] = xfer->buf[xfer->len - 1];
-		x360_rumble_packet(p->rumble[0], p->rumble[1], pkt);
-		send_out(fdo, pkt, sizeof(pkt));
+		if (p->gip)
+		{
+			/* GIP rumble (Linux xpad, XTYPE_XBOXONE): both motors, strength 0..127, long */
+			static const unsigned char gip_rumble[13] = { 0x09, 0x00, 0x00, 0x09, 0x00, 0x0F, 0x00, 0x00,
+			                                              0x00, 0x00, 0xFF, 0x00, 0xEB };
+			copy(pkt, gip_rumble, sizeof(pkt));
+			pkt[2] = p->gip_seq++;
+			pkt[8] = (unsigned char) (p->rumble[0] >> 1);
+			pkt[9] = (unsigned char) (p->rumble[1] >> 1);
+			send_out(fdo, pkt, 13);
+		}
+		else
+		{
+			x360_rumble_packet(p->rumble[0], p->rumble[1], pkt);
+			send_out(fdo, pkt, 8);
+		}
 		irp->IoStatus.Information = xfer->len;
 		return STATUS_SUCCESS;
 	}

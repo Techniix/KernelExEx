@@ -73,8 +73,9 @@ def main():
               "-include", "sdkddkver.h", "-DNTDDI_WINVISTA=0x06000000",
               "-Wall", "-Wno-pragma-pack"]
     objs = []
-    for c in ("kexpad.c", "x360.c"):
-        o = out / (c[:-2] + ".o")
+    # xpad98/gip.c: Xbox One/Series (GIP), from usb-wdm-free's xpad98 (GPL-2.0-or-later), unchanged
+    for c in ("kexpad.c", "x360.c", "xpad98/gip.c"):
+        o = out / (Path(c).stem + ".o")
         run(cflags + ["-c", str(SRC / c), "-o", str(o)])
         objs.append(str(o))
     libs = []

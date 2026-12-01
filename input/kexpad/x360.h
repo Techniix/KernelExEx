@@ -21,6 +21,11 @@ extern const unsigned x360_report_descriptor_size;
 /* returns 1 and fills 'report' when 'pkt' is an input packet */
 int x360_translate(const unsigned char *pkt, unsigned len, unsigned char report[X360_REPORT_SIZE]);
 
+/* a normalised pad state (xpad98's XP_PAD: Xbox One/Series pads) -> the same report;
+ * returns 1 */
+struct XP_PAD;
+int pad_translate(const struct XP_PAD *pad, unsigned char report[X360_REPORT_SIZE]);
+
 /* LED command for player 1..4 (xpad: 0x06..0x09 = "N on") */
 void x360_led_packet(int player, unsigned char out[3]);
 
