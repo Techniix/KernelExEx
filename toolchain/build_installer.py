@@ -169,7 +169,9 @@ LAYOUT = {
     "drivers/usbwdm/LICENSE.TXT": "usbwdm:LICENSE.TXT",
     "drivers/usbwdm/README.TXT": "usbwdm:README.TXT",
     "drivers/usbwdm/absptr/absptr.inf": "usbwdm:absptr/absptr.inf",
-    "drivers/usbwdm/absptr/absptr.sys": "usbwdm:absptr/absptr.sys",
+    # built from source by toolchain/wdm/build_usbwdm.py (each passes its bench case:
+    # absptr, usbcom-src); the rest are usb-wdm-free's own builds
+    "drivers/usbwdm/absptr/absptr.sys": "usbwdmsrc:absptr.sys",
     "drivers/usbwdm/ax88179/AX179F.SYS": "usbwdm:ax88179/AX179F.SYS",
     "drivers/usbwdm/ax88179/ax179f98.inf": "usbwdm:ax88179/AX179F98.INF",
     "drivers/usbwdm/ax88772/AX772F.SYS": "usbwdm:ax88772/AX772F.SYS",
@@ -185,7 +187,7 @@ LAYOUT = {
     "drivers/usbwdm/uac2/uac2wdm.inf": "usbwdm:uac2/uac2wdm.inf",
     "drivers/usbwdm/uac2/uac2wdm.sys": "usbwdm:uac2/uac2wdm.sys",
     "drivers/usbwdm/usbcom/usbcom.inf": "usbwdm:usbcom/USBCOM.INF",
-    "drivers/usbwdm/usbcom/USBCOM.SYS": "usbwdm:usbcom/USBCOM.SYS",
+    "drivers/usbwdm/usbcom/USBCOM.SYS": "usbwdmsrc:usbcom.sys",
     "drivers/usbwdm/usbcom/usbcomp.inf": "usbwdm:usbcom/USBCOMP.INF",
     "drivers/usbwdm/usbcom/USBCOMV.VXD": "usbwdm:usbcom/USBCOMV.VXD",
     "drivers/usbwdm/usbmidi/usbmidi.inf": "usbwdm:usbmidi/usbmidi.inf",
@@ -212,6 +214,7 @@ def main():
     ap.add_argument("--kexstor", type=Path, default=ROOT.parent / "build" / "kexstor")
     ap.add_argument("--winvbe", type=Path, default=ROOT.parent / "build" / "winvbe")
     ap.add_argument("--usbwdm", type=Path, default=ROOT.parent / "build" / "usbwdm")
+    ap.add_argument("--usbwdmsrc", type=Path, default=ROOT.parent / "build" / "usbwdm-src")
     ap.add_argument("--wine9x", type=Path, default=ROOT.parent / "build" / "wine9x")
     ap.add_argument("--nsis", required=True, type=Path, help="NSIS install prefix (bin/makensis)")
     ap.add_argument("--out", required=True, type=Path)

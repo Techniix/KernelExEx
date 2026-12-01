@@ -137,6 +137,11 @@ From Dell's setup guide and reviews (to confirm with kexinfo on the machine):
   and runs the boot disk (PASS, QEMU 2026-12-01).
 - Direct3D 8/9: Wine9x component (setup option, off by default; KnownDLLs, so DirectX
   can come before or after; build 40).
+- 2026-12-01: USB sound through kexehci passes in QEMU (bench uaudio-uac1: usb-wdm-free's
+  uac1 on the high-speed usb-audio, TADA.WAV captured, peak 16307). Windows' own
+  usbaudio still stops on that device (UAC1 at high speed). usbcom and absptr ship
+  from our source builds (bench usbcom-src, absptr). kexpad speaks Xbox One/Series.
+  SpeedStep governor in kexidle (E6510: needs the hardware to confirm).
 - kexehci composite + isochronous (for the E6510 webcam, USB audio): composite devices
   split into function PDOs with xHCI98's rules; high-speed iso via iTDs (ehci_iso.c).
   QEMU (bench uaudio-hs, patched usb-audio at high speed): kexehci enumerates it, Windows
