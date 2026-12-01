@@ -125,6 +125,7 @@ From Dell's setup guide and reviews (to confirm with kexinfo on the machine):
   ICH6/7 link mode, ATI/nVidia snoop, TCSEL 0. docs/research/oss.md lists the projects
   to check before writing anything new.
 - Bench on the settled image: hda --inf and ac97 --inf pass (debugcon builds via --sys).
-  em --inf does not yet: the e1000 ends in problem 28 although KernelExExkexem.inf is in
-  INF (look at the wizard pages: KEEPDISK=1 keeps the disk). Until then the kexbsd KEDCL
-  branch (kedcl-kexbsd) stays unvalidated. The settled image no longer starts Welcome.
+  em passes too: the base image had met the e1000 without a driver (problem 28), so the
+  bench now deletes such Enum keys once at start, as setup's kexinfo /reinstall does.
+  kexbsd on KEDCL (branch kedcl-kexbsd) passes em and is merged. The settled image no
+  longer starts Welcome.
