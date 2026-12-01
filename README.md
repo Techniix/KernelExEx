@@ -7,6 +7,7 @@ Each build links to the `main` commit it was built from. The newest build is at 
 
 | Build | Zip | Source | What's new |
 |---|---|---|---|
+| 42 | [KernelExEx-testbuild42.zip](KernelExEx-testbuild42.zip) | [efa3048](https://github.com/Techniix/KernelExEx/commit/efa3048414c10fb3d4587a9000ef2106dd83a9e0) | SpeedStep governor; kexehci fix for webcams/USB sound (plays in QEMU); Xbox One/Series pads; usbcom/absptr from source |
 | 41 | [KernelExEx-testbuild41.zip](KernelExEx-testbuild41.zip) | [34564b3](https://github.com/Techniix/KernelExEx/commit/34564b377c8ef11f7d214157f8dd19c1378c783e) | USB 2.0: webcams and USB sound (composite devices, isochronous incl. full speed behind the hub), first try; USB keyboard in DOS after Windows |
 | 40 | [KernelExEx-testbuild40.zip](KernelExEx-testbuild40.zip) | [c8833c0](https://github.com/Techniix/KernelExEx/commit/c8833c03c6271367f8a65b1745424ad253a43c4a) | Direct3D: DirectX can be installed before or after KernelExEx (KnownDLLs, Microsoft's files untouched) |
 | 39 | [KernelExEx-testbuild39.zip](KernelExEx-testbuild39.zip) | [34e137c](https://github.com/Techniix/KernelExEx/commit/34e137ce3f4d52d728fa716a4ff358ce4b34412f) | Direct3D 8 and 9 for games (Wine9x over WINVBE's OpenGL), optional; needs the DirectX 9.0c runtime |
