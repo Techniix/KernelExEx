@@ -48,6 +48,8 @@ project) without delay. Contact us through the project's GitHub issues.
 - **Jaroslav Hensl (JHRobotics)**: Wine9x (LGPL-2.1-or-later), the port of WineD3D to
   Windows 9x that KernelExEx ships for Direct3D 8 and 9 (toolchain/build_wine9x.sh), with
   his nocrt (MIT-0) and pthread9x; and the Wine project authors, whose WineD3D it is.
+- **Yeo Kheng Meng (yeokm1)**: xHCI98 (GPL-2.0-or-later): kexehci uses its composite
+  device rules (xhci_func.c, drivers/usb/common/xhci98) unchanged.
 - **The Mesa project**: Mesa 7.8.2 (MIT), the renderer of WINVBE's OpenGL driver.
 - **mintsuki**: CREGFIX (0BSD), the idea behind KEXMEM's control-register reset.
 - **Damien Bergamini and Atheros Communications**: OpenBSD's athn driver (ISC), the

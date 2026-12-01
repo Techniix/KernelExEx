@@ -31,6 +31,7 @@
 #include <usbdlib.h>
 #include <usbioctl.h>
 #include "kex_usbbusif.h"
+#include "../common/xhci98/xhci_func.h"   /* composite devices: xHCI98's rules */
 #include <stdarg.h>
 
 #define TAG 0x6368654bu   /* "Kehc" */
@@ -287,6 +288,8 @@ typedef struct
 #define MAX_PORTS 16
 #define MAX_HUB_PORTS 15
 
+#include "ehci_iso.h"
+
 /* ---- software structures --------------------------------------------------------------- */
 struct HC;
 struct DEV;
@@ -318,6 +321,9 @@ typedef struct EP
 	int dummy;
 	int linked, halted, scrub, closing;
 	LIST_ENTRY xfers;
+	LIST_ENTRY iso;      /* isochronous transfers (ehci_iso.c) */
+	ULONG iso_next;      /* the frame after the last one queued */
+	int iso_valid;
 } EP;
 
 typedef struct XFER
@@ -373,9 +379,14 @@ typedef struct DEV
 	UCHAR hub_buf[8];
 	volatile LONG hub_change;
 	volatile LONG hub_pending;   /* status transfer submitted */
-	/* device node */
-	PDEVICE_OBJECT pdo;
-	int pdo_removed;
+	/* device nodes: one, or one per function of a composite device (xhci_func.c) */
+	PDEVICE_OBJECT pdo[XHCI_FUNC_MAX];
+	int npdo;
+	int split;
+	XHCI_FUNC_SET fs;
+	UCHAR *fcfg[XHCI_FUNC_MAX];   /* each function's own configuration descriptor */
+	ULONG fcfglen[XHCI_FUNC_MAX];
+	int configured;               /* SET_CONFIGURATION sent (functions share it) */
 } DEV;
 
 typedef struct HC
@@ -405,6 +416,12 @@ typedef struct HC
 	TDSW tdsw[NTD];
 	int td_free, td_nfree;
 	UCHAR qh_used[NQH];
+	/* isochronous: iTDs (ehci_iso.c) */
+	ITDHW *itds;
+	ULONG itd_pa;
+	ITDSW itdsw[NITD];
+	int itd_free, itd_nfree;
+	short fhead[1024];
 	LIST_ENTRY async_list;
 	LIST_ENTRY anchor_list[64];
 	int phase_rr[6];
@@ -444,6 +461,8 @@ typedef struct
 	int kind;
 	HC *hc;
 	DEV *dev;
+	int slot;   /* in dev->pdo[] */
+	int func;   /* function of a composite device (dev->fs.Func[]), or -1 for the whole device */
 	int started;
 	KSPIN_LOCK plock;
 	LIST_ENTRY parked;   /* transfers sent after the device was unplugged */
@@ -648,7 +667,7 @@ static int level_of(int period)
 static void sched_link(HC *hc, EP *ep)
 {
 	QHW *h = QH(hc, ep->qh);
-	if (ep->linked)
+	if (ep->linked || ep->type == USB_ENDPOINT_TYPE_ISOCHRONOUS)   /* iso: iTDs, no QH */
 		return;
 	if (ep->type == USB_ENDPOINT_TYPE_INTERRUPT)
 	{
@@ -723,6 +742,7 @@ static EP *ep_create(HC *hc, DEV *d, UCHAR ea, UCHAR type, USHORT wmax, UCHAR in
 	ep->mult = d->speed == SPEED_HIGH && type == USB_ENDPOINT_TYPE_INTERRUPT ? (UCHAR) (1 + ((wmax >> 11) & 3)) : 1;
 	ep->interval = interval;
 	InitializeListHead(&ep->xfers);
+	InitializeListHead(&ep->iso);
 	if (type == USB_ENDPOINT_TYPE_INTERRUPT)
 	{
 		int l;
@@ -1042,6 +1062,10 @@ static void complete_list(LIST_ENTRY *done)
 	}
 }
 
+static void iso_scan_all(HC *hc, LIST_ENTRY *done);
+static void iso_drain(HC *hc, EP *ep, USBD_STATUS why);
+static int iso_cancel_irp(HC *hc, PIRP irp, LIST_ENTRY *done);
+
 static VOID NTAPI hc_dpc(PKDPC dpc, PVOID ctx, PVOID a1, PVOID a2)
 {
 	HC *hc = (HC *) ctx;
@@ -1053,11 +1077,12 @@ static VOID NTAPI hc_dpc(PKDPC dpc, PVOID ctx, PVOID a1, PVOID a2)
 	InitializeListHead(&done);
 	if (sts & STS_FLR)
 		hc->frame_hi++;
-	if (sts & (STS_USBINT | STS_ERRINT))
+	if (sts & (STS_USBINT | STS_ERRINT | STS_FLR))
 	{
 		KeAcquireSpinLockAtDpcLevel(&hc->lock);
 		for (e = hc->eps.Flink; e != &hc->eps; e = e->Flink)
 			ep_scan(hc, CONTAINING_RECORD(e, EP, all), &done);
+		iso_scan_all(hc, &done);
 		KeReleaseSpinLockFromDpcLevel(&hc->lock);
 		complete_list(&done);
 	}
@@ -1217,6 +1242,8 @@ static void ep_close(HC *hc, EP *ep, USBD_STATUS why)
 	LIST_ENTRY done, *e;
 	if (!ep)
 		return;
+	if (ep->type == USB_ENDPOINT_TYPE_ISOCHRONOUS)
+		iso_drain(hc, ep, why);
 	InitializeListHead(&done);
 	KeAcquireSpinLock(&hc->lock, &old);
 	for (e = ep->xfers.Flink; e != &ep->xfers; e = e->Flink)
@@ -1733,6 +1760,23 @@ static DEV *enumerate(HC *hc, DEV *parent, int port, int speed)
 		goto fail;
 	d->cfglen = got;
 	d->cfgval = c9[5];
+	/* a composite device: one device node per function, as Windows' own composite
+	 * parent makes them (IADs, the audio rule, else one interface each) */
+	if (XhciFuncSplit((const UCHAR *) &d->dd, d->cfg, d->cfglen, &d->fs) == XHCI_FUNC_OK && d->fs.Count >= 1)
+	{
+		ULONG k, total;
+		d->split = 1;
+		for (k = 0; k < d->fs.Count; k++)
+		{
+			XhciFuncConfig(d->cfg, d->cfglen, &d->fs.Func[k], NULL, 0, &total);
+			d->fcfg[k] = (UCHAR *) zalloc(total);
+			if (!d->fcfg[k])
+				goto fail;
+			XhciFuncConfig(d->cfg, d->cfglen, &d->fs.Func[k], d->fcfg[k], total, &d->fcfglen[k]);
+			logf("kexehci: %s: function %u: interface(s) %08x, class %02x/%02x/%02x\n", d->path, k,
+			     d->fs.Func[k].InterfaceMask, d->fs.Func[k].Class, d->fs.Func[k].SubClass, d->fs.Func[k].Protocol);
+		}
+	}
 	{
 		UCHAR l[4];
 		if (USBD_SUCCESS(ctrl(d, 0x80, USB_REQUEST_GET_DESCRIPTOR, 0x0300, 0, l, 4, &got)) && got >= 4)
@@ -1765,11 +1809,24 @@ fail:
 
 static void dev_free(DEV *d)
 {
+	int k;
+	for (k = 0; k < XHCI_FUNC_MAX; k++)
+		if (d->fcfg[k])
+			ExFreePool(d->fcfg[k]);
 	if (d->cfg)
 		ExFreePool(d->cfg);
 	if (d->hub_x)
 		ExFreePool(d->hub_x);
 	ExFreePool(d);
+}
+
+static int any_pdo(DEV *d)
+{
+	int k;
+	for (k = 0; k < d->npdo; k++)
+		if (d->pdo[k])
+			return 1;
+	return 0;
 }
 
 /* thread: the device is gone (or failed): close everything, then let PnP remove its PDO */
@@ -1806,7 +1863,7 @@ static void dev_remove(HC *hc, DEV *d)
 #endif
 	ExAcquireFastMutex(&hc->tree);
 	d->torn_down = 1;
-	if (d->pdo)
+	if (any_pdo(d))
 	{
 		ExReleaseFastMutex(&hc->tree);
 		if (!hc->stop)
@@ -1925,6 +1982,7 @@ static USBD_STATUS select_config(HC *hc, DEV *d, PURB urb)
 	close_pipes(hc, d, -1);
 	if (!cd)
 	{
+		d->configured = 0;
 		st = ctrl(d, 0x00, USB_REQUEST_SET_CONFIGURATION, 0, 0, NULL, 0, NULL);
 		logf("kexehci: %s: unconfigured\n", d->path);
 		return st;
@@ -1936,6 +1994,7 @@ static USBD_STATUS select_config(HC *hc, DEV *d, PURB urb)
 		logf("kexehci: %s: SET_CONFIGURATION %u failed (%08x)\n", d->path, cd->bConfigurationValue, st);
 		return st;
 	}
+	d->configured = 1;
 	for (n = 0; n < cd->bNumInterfaces && (PUCHAR) ii + sizeof(USBD_INTERFACE_INFORMATION) <= end; n++)
 	{
 		ULONG room = (ULONG) (end - (PUCHAR) ii);
@@ -1949,6 +2008,52 @@ static USBD_STATUS select_config(HC *hc, DEV *d, PURB urb)
 	}
 	urb->UrbSelectConfiguration.ConfigurationHandle = (USBD_CONFIGURATION_HANDLE) d;
 	logf("kexehci: %s: configuration %u, %u interface(s)\n", d->path, cd->bConfigurationValue, n);
+	return USBD_STATUS_SUCCESS;
+}
+
+/* SELECT_CONFIGURATION from a function of a composite device: the device is configured
+ * once, each function opens (or closes) only its own interfaces */
+static USBD_STATUS select_config_func(HC *hc, DEV *d, int func, PURB urb)
+{
+	PUSB_CONFIGURATION_DESCRIPTOR cd = urb->UrbSelectConfiguration.ConfigurationDescriptor;
+	PUCHAR end = (PUCHAR) urb + urb->UrbHeader.Length;
+	PUSBD_INTERFACE_INFORMATION ii = &urb->UrbSelectConfiguration.Interface;
+	ULONG mask = d->fs.Func[func].InterfaceMask;
+	USBD_STATUS st;
+	int n, i;
+	for (i = 0; i < 32; i++)
+		if (mask & (1UL << i))
+			close_pipes(hc, d, i);
+	if (!cd)
+	{
+		logf("kexehci: %s: function %d unconfigured\n", d->path, func);
+		return USBD_STATUS_SUCCESS;
+	}
+	if (!d->configured)
+	{
+		st = ctrl(d, 0x00, USB_REQUEST_SET_CONFIGURATION, d->cfgval, 0, NULL, 0, NULL);
+		if (!USBD_SUCCESS(st))
+		{
+			logf("kexehci: %s: SET_CONFIGURATION %u failed (%08x)\n", d->path, d->cfgval, st);
+			return st;
+		}
+		d->configured = 1;
+	}
+	for (n = 0; n < cd->bNumInterfaces && (PUCHAR) ii + sizeof(USBD_INTERFACE_INFORMATION) <= end; n++)
+	{
+		ULONG room = (ULONG) (end - (PUCHAR) ii);
+		USHORT given = ii->Length;
+		if (ii->InterfaceNumber >= 32 || !(mask & (1UL << ii->InterfaceNumber)))
+			return USBD_STATUS_INVALID_PARAMETER;
+		if (ii->AlternateSetting)
+			ctrl(d, 0x01, USB_REQUEST_SET_INTERFACE, ii->AlternateSetting, ii->InterfaceNumber, NULL, 0, NULL);
+		st = open_iface(hc, d, d->cfg, d->cfglen, ii, room);
+		if (!USBD_SUCCESS(st))
+			return st;
+		ii = (PUSBD_INTERFACE_INFORMATION) ((PUCHAR) ii + (given >= sizeof(USBD_INTERFACE_INFORMATION) ? given : ii->Length));
+	}
+	urb->UrbSelectConfiguration.ConfigurationHandle = (USBD_CONFIGURATION_HANDLE) d;
+	logf("kexehci: %s: function %d: %u interface(s)\n", d->path, func, n);
 	return USBD_STATUS_SUCCESS;
 }
 
@@ -2033,7 +2138,7 @@ static void work_irp(HC *hc, PIRP irp)
 			switch (urb->UrbHeader.Function)
 			{
 			case URB_FUNCTION_SELECT_CONFIGURATION:
-				us = select_config(hc, d, urb);
+				us = pe->func >= 0 ? select_config_func(hc, d, pe->func, urb) : select_config(hc, d, urb);
 				break;
 			case URB_FUNCTION_SELECT_INTERFACE:
 				us = select_iface(hc, d, urb);
@@ -2048,6 +2153,11 @@ static void work_irp(HC *hc, PIRP irp)
 				if (!ep)
 				{
 					us = USBD_STATUS_INVALID_PIPE_HANDLE;
+					break;
+				}
+				if (f == URB_FUNCTION_ABORT_PIPE && ep->type == USB_ENDPOINT_TYPE_ISOCHRONOUS)
+				{
+					iso_drain(hc, ep, USBD_STATUS_CANCELED);
 					break;
 				}
 				if (f == URB_FUNCTION_ABORT_PIPE)
@@ -2154,8 +2264,16 @@ static VOID NTAPI xfer_cancel(PDEVICE_OBJECT dobj, PIRP irp)
 	HC *hc = pe->hc;
 	KIRQL old;
 	LIST_ENTRY *e, *f;
+	LIST_ENTRY done;
 	IoReleaseCancelSpinLock(irp->CancelIrql);
+	InitializeListHead(&done);
 	KeAcquireSpinLock(&hc->lock, &old);
+	if (iso_cancel_irp(hc, irp, &done))
+	{
+		KeReleaseSpinLock(&hc->lock, old);
+		complete_list(&done);
+		return;
+	}
 	for (e = hc->eps.Flink; e != &hc->eps; e = e->Flink)
 	{
 		EP *ep = CONTAINING_RECORD(e, EP, all);
@@ -2266,6 +2384,8 @@ static ULONG frame_number(HC *hc)
 	return (hc->frame_hi << 10) | f;
 }
 
+#include "ehci_iso.c"
+
 /* A transfer for an unplugged device waits until its driver cancels it or
  * PnP removes the device, as it would on a device that stopped answering:
  * failing it at once makes drivers that resubmit from their completion
@@ -2327,6 +2447,36 @@ static void unpark_all(PDOEXT *pe)
 	}
 }
 
+/* an URB's transfer buffer through a system address */
+static UCHAR *urb_va(struct _URB_CONTROL_TRANSFER *ct)
+{
+	PMDL m = ct->TransferBufferMDL;
+	if (ct->TransferBuffer)
+		return (UCHAR *) ct->TransferBuffer;
+	if (!m)
+		return NULL;
+	if (m->MdlFlags & (MDL_MAPPED_TO_SYSTEM_VA | MDL_SOURCE_IS_NONPAGED_POOL))
+		return (UCHAR *) m->MappedSystemVa;
+	return (UCHAR *) MmMapLockedPages(m, KernelMode);
+}
+
+static NTSTATUS func_config(PDOEXT *pe, PIRP irp, PURB urb)
+{
+	struct _URB_CONTROL_DESCRIPTOR_REQUEST *r = &urb->UrbControlDescriptorRequest;
+	DEV *d = pe->dev;
+	ULONG n = d->fcfglen[pe->func];
+	UCHAR *va = urb_va((struct _URB_CONTROL_TRANSFER *) r);
+	if (r->Index != 0)
+		return fail_urb(irp, urb, USBD_STATUS_STALL_PID);
+	if (n > r->TransferBufferLength)
+		n = r->TransferBufferLength;
+	if (n && !va)
+		return fail_urb(irp, urb, USBD_STATUS_INVALID_PARAMETER);
+	memcpy(va, d->fcfg[pe->func], n);
+	r->TransferBufferLength = n;
+	return fail_urb(irp, urb, USBD_STATUS_SUCCESS);
+}
+
 static NTSTATUS pdo_urb(PDOEXT *pe, PIRP irp, PURB urb)
 {
 	DEV *d = pe->dev;
@@ -2368,11 +2518,23 @@ static NTSTATUS pdo_urb(PDOEXT *pe, PIRP irp, PURB urb)
 		return submit_urb(hc, d, irp, urb, ep, 1, ct->SetupPacket);
 	}
 	case URB_FUNCTION_ISOCH_TRANSFER:
-		return fail_urb(irp, urb, USBD_STATUS_NOT_SUPPORTED);
+	{
+		EP *ep = pipe_of(d, urb->UrbIsochronousTransfer.PipeHandle);
+		if (!ep || ep->type != USB_ENDPOINT_TYPE_ISOCHRONOUS)
+		{
+			logf("kexehci: %s: iso transfer on pipe %p: not an isochronous pipe of the device\n", d->path,
+			     urb->UrbIsochronousTransfer.PipeHandle);
+			return fail_urb(irp, urb, USBD_STATUS_INVALID_PIPE_HANDLE);
+		}
+		return iso_submit(hc, d, irp, urb, ep);
+	}
 	case URB_FUNCTION_GET_DESCRIPTOR_FROM_DEVICE:
 	case URB_FUNCTION_GET_DESCRIPTOR_FROM_INTERFACE:
 	case URB_FUNCTION_GET_DESCRIPTOR_FROM_ENDPOINT:
 		rcpt = fn == URB_FUNCTION_GET_DESCRIPTOR_FROM_DEVICE ? 0 : fn == URB_FUNCTION_GET_DESCRIPTOR_FROM_INTERFACE ? 1 : 2;
+		/* a function's configuration descriptor is its own (its IAD and interfaces) */
+		if (pe->func >= 0 && rcpt == 0 && urb->UrbControlDescriptorRequest.DescriptorType == USB_CONFIGURATION_DESCRIPTOR_TYPE)
+			return func_config(pe, irp, urb);
 		in = 1;
 		req = USB_REQUEST_GET_DESCRIPTOR;
 		goto desc;
@@ -2567,7 +2729,15 @@ static void class_triple(DEV *d, UCHAR *c, UCHAR *s, UCHAR *p)
 	}
 }
 
-static NTSTATUS query_id(DEV *d, BUS_QUERY_ID_TYPE t, PWCHAR *out)
+static WCHAR *put_mi(WCHAR *p, int func, DEV *d)
+{
+	if (func < 0)
+		return p;
+	p = put_s(p, "&MI_");
+	return put_x(p, d->fs.Func[func].FirstInterface, 2);
+}
+
+static NTSTATUS query_id(DEV *d, int func, BUS_QUERY_ID_TYPE t, PWCHAR *out)
 {
 	WCHAR *b = (WCHAR *) ExAllocatePoolWithTag(PagedPool, 512, TAG), *p;
 	if (!b)
@@ -2577,21 +2747,31 @@ static NTSTATUS query_id(DEV *d, BUS_QUERY_ID_TYPE t, PWCHAR *out)
 	{
 	case BusQueryDeviceID:
 		p = put_vidpid(p, d);
+		p = put_mi(p, func, d);
 		*p++ = 0;
 		break;
 	case BusQueryHardwareIDs:
 		p = put_vidpid(p, d);
 		p = put_s(p, "&REV_");
 		p = put_x(p, d->dd.bcdDevice, 4);
+		p = put_mi(p, func, d);
 		*p++ = 0;
 		p = put_vidpid(p, d);
+		p = put_mi(p, func, d);
 		*p++ = 0;
 		*p++ = 0;
 		break;
 	case BusQueryCompatibleIDs:
 	{
 		UCHAR c, s, pr;
-		class_triple(d, &c, &s, &pr);
+		if (func >= 0)
+		{
+			c = (UCHAR) d->fs.Func[func].Class;
+			s = (UCHAR) d->fs.Func[func].SubClass;
+			pr = (UCHAR) d->fs.Func[func].Protocol;
+		}
+		else
+			class_triple(d, &c, &s, &pr);
 		p = put_s(p, "USB\\CLASS_");
 		p = put_x(p, c, 2);
 		p = put_s(p, "&SUBCLASS_");
@@ -2604,9 +2784,13 @@ static NTSTATUS query_id(DEV *d, BUS_QUERY_ID_TYPE t, PWCHAR *out)
 		p = put_s(p, "&SUBCLASS_");
 		p = put_x(p, s, 2);
 		*p++ = 0;
-		p = put_s(p, "USB\\CLASS_");
-		p = put_x(p, c, 2);
-		*p++ = 0;
+		/* not the bare class for USB Audio 2.0/3.0: it would go to a USB Audio 1.0 driver */
+		if (XhciFuncCompatCount(c, s, pr) >= 3)
+		{
+			p = put_s(p, "USB\\CLASS_");
+			p = put_x(p, c, 2);
+			*p++ = 0;
+		}
 		*p++ = 0;
 		break;
 	}
@@ -2625,6 +2809,11 @@ static NTSTATUS query_id(DEV *d, BUS_QUERY_ID_TYPE t, PWCHAR *out)
 			*p++ = '&';
 			for (s = d->path; *s; s++)
 				*p++ = *s == '.' ? '&' : (WCHAR) *s;
+		}
+		if (func >= 0)   /* the functions of one device: their own instance ids */
+		{
+			*p++ = '&';
+			p = put_x(p, d->fs.Func[func].FirstInterface, 2);
 		}
 		*p++ = 0;
 		break;
@@ -2669,11 +2858,14 @@ static NTSTATUS pdo_pnp(PDOEXT *pe, PIRP irp)
 		ExAcquireFastMutex(&hc->tree);
 		if (d->gone && d->torn_down)
 		{
-			PDEVICE_OBJECT pdo = d->pdo;
-			d->pdo = NULL;
+			PDEVICE_OBJECT pdo = d->pdo[pe->slot];
+			int last;
+			d->pdo[pe->slot] = NULL;
+			last = !any_pdo(d);
 			ExReleaseFastMutex(&hc->tree);
 			logf("kexehci: %s: removed\n", d->path);
-			dev_free(d);
+			if (last)
+				dev_free(d);
 			irp->IoStatus.Status = STATUS_SUCCESS;
 			IoCompleteRequest(irp, IO_NO_INCREMENT);
 			IoDeleteDevice(pdo);
@@ -2686,7 +2878,7 @@ static NTSTATUS pdo_pnp(PDOEXT *pe, PIRP irp)
 	case IRP_MN_QUERY_ID:
 	{
 		PWCHAR id = NULL;
-		st = query_id(d, sl->Parameters.QueryId.IdType, &id);
+		st = query_id(d, pe->func, sl->Parameters.QueryId.IdType, &id);
 		if (NT_SUCCESS(st))
 			irp->IoStatus.Information = (ULONG_PTR) id;
 		else if (st == STATUS_NOT_SUPPORTED)
@@ -2771,8 +2963,8 @@ static NTSTATUS pdo_pnp(PDOEXT *pe, PIRP irp)
 				break;
 			}
 			r->Count = 1;
-			r->Objects[0] = d->pdo;
-			ObReferenceObject(d->pdo);
+			r->Objects[0] = sl->DeviceObject;
+			ObReferenceObject(sl->DeviceObject);
 			irp->IoStatus.Information = (ULONG_PTR) r;
 			st = STATUS_SUCCESS;
 		}
@@ -2814,6 +3006,10 @@ static NTSTATUS pdo_ioctl(PDOEXT *pe, PIRP irp)
 	PIO_STACK_LOCATION sl = IoGetCurrentIrpStackLocation(irp);
 	DEV *d = pe->dev;
 	NTSTATUS st;
+#ifdef KEX_DEBUGCON
+	if (sl->Parameters.DeviceIoControl.IoControlCode != IOCTL_INTERNAL_USB_SUBMIT_URB)
+		logf("kexehci: %s: IOCTL %08x\n", d->path, sl->Parameters.DeviceIoControl.IoControlCode);
+#endif
 	switch (sl->Parameters.DeviceIoControl.IoControlCode)
 	{
 	case IOCTL_INTERNAL_USB_SUBMIT_URB:
@@ -2824,6 +3020,16 @@ static NTSTATUS pdo_ioctl(PDOEXT *pe, PIRP irp)
 			st = STATUS_INVALID_PARAMETER;
 			break;
 		}
+#ifdef KEX_DEBUGCON
+		if (urb->UrbHeader.Function != URB_FUNCTION_ISOCH_TRANSFER && urb->UrbHeader.Function != URB_FUNCTION_BULK_OR_INTERRUPT_TRANSFER)
+			logf("kexehci: %s: URB %04x\n", d->path, urb->UrbHeader.Function);
+		else
+		{
+			static ULONG nx;
+			if (nx++ < 16)
+				logf("kexehci: %s: URB %04x, %u bytes\n", d->path, urb->UrbHeader.Function, urb->UrbBulkOrInterruptTransfer.TransferBufferLength);
+		}
+#endif
 		return pdo_urb(pe, irp, urb);
 	}
 	case IOCTL_INTERNAL_USB_GET_PORT_STATUS:
@@ -2848,7 +3054,7 @@ static NTSTATUS pdo_ioctl(PDOEXT *pe, PIRP irp)
 		break;
 	case IOCTL_INTERNAL_USB_GET_ROOTHUB_PDO:
 		if (sl->Parameters.Others.Argument1)
-			*(PVOID *) sl->Parameters.Others.Argument1 = d->pdo;
+			*(PVOID *) sl->Parameters.Others.Argument1 = sl->DeviceObject;
 		if (sl->Parameters.Others.Argument2)
 			*(PVOID *) sl->Parameters.Others.Argument2 = pe->hc->fdo;
 		st = STATUS_SUCCESS;
@@ -2869,28 +3075,37 @@ static NTSTATUS pdo_create(HC *hc, DEV *d)
 	PDEVICE_OBJECT pdo;
 	PDOEXT *pe;
 	NTSTATUS st;
-	p = put_s(name, "\\Device\\KexUsb2_");
-	p = put_x(p, (ULONG) hc->index, 1);
-	*p++ = '_';
-	p = put_x(p, (ULONG) hc->pdo_count++, 4);
-	*p = 0;
-	RtlInitUnicodeString(&us, name);
-	st = IoCreateDevice(g_drv, sizeof(PDOEXT), &us, FILE_DEVICE_UNKNOWN, 0, FALSE, &pdo);
-	if (!NT_SUCCESS(st))
+	int k, n = d->split ? (int) d->fs.Count : 1;
+	for (k = 0; k < n; k++)
 	{
-		logf("kexehci: %s: IoCreateDevice %08x\n", d->path, st);
-		return st;
+		p = put_s(name, "\\Device\\KexUsb2_");
+		p = put_x(p, (ULONG) hc->index, 1);
+		*p++ = '_';
+		p = put_x(p, (ULONG) hc->pdo_count++, 4);
+		*p = 0;
+		RtlInitUnicodeString(&us, name);
+		st = IoCreateDevice(g_drv, sizeof(PDOEXT), &us, FILE_DEVICE_UNKNOWN, 0, FALSE, &pdo);
+		if (!NT_SUCCESS(st))
+		{
+			logf("kexehci: %s: IoCreateDevice %08x\n", d->path, st);
+			if (!k)
+				return st;
+			break;
+		}
+		pe = (PDOEXT *) pdo->DeviceExtension;
+		pe->kind = EXT_PDO;
+		pe->hc = hc;
+		pe->dev = d;
+		pe->slot = k;
+		pe->func = d->split ? k : -1;
+		KeInitializeSpinLock(&pe->plock);
+		InitializeListHead(&pe->parked);
+		pdo->Flags &= ~DO_DEVICE_INITIALIZING;
+		ExAcquireFastMutex(&hc->tree);
+		d->pdo[k] = pdo;
+		d->npdo = k + 1;
+		ExReleaseFastMutex(&hc->tree);
 	}
-	pe = (PDOEXT *) pdo->DeviceExtension;
-	pe->kind = EXT_PDO;
-	pe->hc = hc;
-	pe->dev = d;
-	KeInitializeSpinLock(&pe->plock);
-	InitializeListHead(&pe->parked);
-	pdo->Flags &= ~DO_DEVICE_INITIALIZING;
-	ExAcquireFastMutex(&hc->tree);
-	d->pdo = pdo;
-	ExReleaseFastMutex(&hc->tree);
 	IoInvalidateDeviceRelations(hc->pdo, BusRelations);
 	return STATUS_SUCCESS;
 }
@@ -2898,14 +3113,15 @@ static NTSTATUS pdo_create(HC *hc, DEV *d)
 /* ---- FDO: the controller --------------------------------------------------------------------- */
 static void collect(DEV *d, PDEVICE_RELATIONS r)
 {
-	int i;
+	int i, k;
 	if (!d || d->gone)
 		return;
-	if (d->pdo)
-	{
-		r->Objects[r->Count++] = d->pdo;
-		ObReferenceObject(d->pdo);
-	}
+	for (k = 0; k < d->npdo; k++)
+		if (d->pdo[k])
+		{
+			r->Objects[r->Count++] = d->pdo[k];
+			ObReferenceObject(d->pdo[k]);
+		}
 	for (i = 1; i <= d->nports; i++)
 		collect(d->child[i], r);
 }
@@ -3015,6 +3231,11 @@ static NTSTATUS hc_start(HC *hc, PCM_RESOURCE_LIST raw, PCM_RESOURCE_LIST tr)
 	hc->td_pa = MmGetPhysicalAddress(hc->tds).LowPart;
 	memset((void *) hc->qhs, 0, NQH * sizeof(QHW));
 	memset((void *) hc->tds, 0, (SIZE_T) hc->ntd * sizeof(QTD));
+	if (!iso_init(hc))
+	{
+		logf("kexehci: no memory for the isochronous schedule\n");
+		return STATUS_INSUFFICIENT_RESOURCES;
+	}
 	hc->td_free = -1;
 	hc->td_nfree = 0;
 	for (p = hc->ntd - 1; p >= 0; p--)

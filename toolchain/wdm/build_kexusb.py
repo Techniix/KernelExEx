@@ -27,7 +27,8 @@ def main():
     out.mkdir(parents=True, exist_ok=True)
     extra = ["-DKEX_DEBUGCON"] if a.debugcon else []
     rt = wdm.ROOT / "net/rt/w9xrt_div.c"   # 64-bit division helpers
-    drivers = {"kexehci": [SRC / "ehci" / "kexehci.c", rt], "kexumass": [SRC / "storage" / "kexumass.c", rt]}
+    # xhci_func.c: composite device rules from xHCI98 (drivers/usb/common/xhci98)
+    drivers = {"kexehci": [SRC / "ehci" / "kexehci.c", SRC / "common" / "xhci98" / "xhci_func.c", rt], "kexumass": [SRC / "storage" / "kexumass.c", rt]}
     if a.tests:
         drivers["kexusbt"] = [wdm.ROOT / "tests" / "usb" / "kexusbt.c", rt]
     for name, srcs in drivers.items():

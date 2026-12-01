@@ -107,6 +107,30 @@ Rules and procedures are in `CLAUDE.md`; this file is facts.
   (a C DWORD access is two 16-bit accesses); reach offsets above 64 KB by moving a
   selector's base.
 
+## USB (kexehci)
+
+- Composite devices: one PDO per function, split by xHCI98's xhci_func.c (IADs, else the
+  positional audio rule, else one interface each; only bDeviceClass 0 or EF/02/01 with 2+
+  interfaces). IDs USB\VID_v&PID_p&MI_nn (+&REV_), compatible ids from the function's
+  triple, without the bare USB\Class_01 for UAC 2.0/3.0 (it would get USB Audio 1.0's
+  driver). A function's GET_DESCRIPTOR(CONFIGURATION) is answered with its own filtered
+  descriptor; SELECT_CONFIGURATION from a function sets the configuration once and opens
+  only its interfaces.
+- Isochronous, high speed: ehci_iso.c, one 128-byte iTD per frame (64-bit controllers
+  read the extended page pointers), linked at the head of the frame list entry, unlinked
+  only after its frame has passed. Full speed behind a TT (siTDs) is not done.
+- Windows 98's usbaudio.sys on a function PDO: GET_DESCRIPTOR, SELECT_CONFIGURATION with
+  the AudioControl interface only, SELECT_INTERFACE for the streaming one, class requests
+  (0x1b), RESET_PIPE, then ASAP iso OUT URBs of 10 packets (QEMU, 2026-12-01). On QEMU's
+  UAC1 device at high speed it then sends a 3-byte iso URB with a NULL pipe handle and
+  stops (UAC1 at high speed is not what that driver was written for); the first URB's
+  10 packets went through iTDs to the device (0 errors).
+- QEMU's usb-audio has no handle_attach: at high speed it answers with no descriptors and
+  QEMU crashes (fixed in tests/usb/qemu-usb-audio-hs.patch).
+- QEMU's EHCI runs iTDs but skips every siTD ("split transfers are not implemented"), and
+  has no high-speed iso device: tests/usb/qemu-usb-audio-hs.patch adds usb-audio
+  highspeed=on (bInterval 4: 1 ms) to our QEMU build.
+
 ## Storage
 
 - Windows starts from an AHCI disk through the BIOS (MS-DOS compatibility mode) when no

@@ -137,6 +137,14 @@ From Dell's setup guide and reviews (to confirm with kexinfo on the machine):
   and runs the boot disk (PASS, QEMU 2026-12-01).
 - Direct3D 8/9: Wine9x component (setup option, off by default; KnownDLLs, so DirectX
   can come before or after; build 40).
+- kexehci composite + isochronous (for the E6510 webcam, USB audio): composite devices
+  split into function PDOs with xHCI98's rules; high-speed iso via iTDs (ehci_iso.c).
+  QEMU (bench uaudio-hs, patched usb-audio at high speed): kexehci enumerates it, Windows
+  installs usbaudio, the first iso URB completes with data at the device; then usbaudio
+  stops (3-byte iso URB on a NULL pipe, see WIN98.md). Next: test with uvc98/uac2 (HS
+  drivers) - needs a HS UVC/UAC2 device in QEMU or the E6510's camera; siTDs for
+  full-speed iso behind the rate-matching hub (QEMU cannot run siTDs). Not in a test
+  build yet.
 - usb-wdm-free from source: toolchain/wdm/build_usbwdm.py builds rtl815x, ax179f,
   ax772f, sr9700f, usbprn, absptr, xpad98 with our toolchain, imports identical to the
   released MSVC builds; absptr from source passes in QEMU (bench absptr). Still shipped:

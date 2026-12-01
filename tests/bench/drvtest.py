@@ -103,6 +103,22 @@ CASES = {
         "install": "inf",
         "wizard_pages": 14,
     },
+    "uaudio-hs": {
+        "what": "kexehci isochronous + composite: QEMU's USB audio at high speed (tests/usb/qemu-usb-audio-hs.patch) on EHCI, Windows' usbaudio plays TADA.WAV",
+        "qemu_bin": "/tmp/qemu-new",
+        # our QEMU build has no user networking: the image's PCnet card, unconnected
+        "nic": "none",
+        "qemu": ["-device", "pcnet,addr=03.0", "-audiodev", "wav,id=snd0,path={work}/out.wav", "-device", "ich9-usb-ehci1,id=ehci",
+                 "-device", "usb-audio,bus=ehci.0,highspeed=on,audiodev=snd0"],
+        "files": ["{sys:kexehci.sys}", str(ROOT / "drivers/usb/ehci/kexehci.inf")],
+        "expect": [],
+        "forbid": [],
+        "wait": 60,
+        "play": True,
+        "install": "inf",
+        # after kexehci's restart: the audio device's wizard (Windows' usbaudio, from the CD)
+        "post_pages": 10,
+    },
     "em-wiz": {
         "what": "as em, installed through the wizard's Have Disk (no restart before the driver runs)",
         "nic": "user,model=e1000",
@@ -221,12 +237,29 @@ class Vm:
             try:
                 s = socket.socket(socket.AF_UNIX)
                 s.connect(str(self.sock))
+                # wait for the prompt before and after: newer QEMU (11) drops input sent
+                # before its monitor is ready, and a command cut off by the close
+                self._prompt(s)
                 s.sendall((line + "\n").encode())
-                time.sleep(0.2)
+                self._prompt(s)
                 s.close()
                 return
             except OSError:
                 time.sleep(0.5)
+
+    @staticmethod
+    def _prompt(s, timeout=5):
+        s.settimeout(timeout)
+        got = b""
+        try:
+            while not got.rstrip().endswith(b"(qemu)"):
+                b = s.recv(4096)
+                if not b:
+                    break
+                got += b
+        except OSError:
+            pass
+        return got
 
     def key(self, k, pause=0.3):
         self.cmd(f"sendkey {k}")
@@ -355,13 +388,13 @@ def main():
         # as setup does: without the driver index Windows reads every INF again
         for n in ("DRVIDX.BIN", "DRVDATA.BIN"):
             subprocess.run(["mdel", "-i", f"{raw}@@{OFF}", f"::/WINDOWS/INF/{n}"], capture_output=True)
-    qemu = ["qemu-system-i386", "-M", "pc", "-cpu", "pentium2", "-m", "256", "-rtc", "base=localtime",
+    qemu = [case.get("qemu_bin", "qemu-system-i386"), "-M", "pc", "-cpu", "pentium2", "-m", "256", "-rtc", "base=localtime",
             "-drive", f"file={raw},format=raw,if=ide,index=0", "-boot", "c", "-vga", "cirrus",
             "-nic", case.get("nic", "user,model=pcnet"), "-display", "none", "-monitor", f"unix:{sock},server,nowait",
             # append: a power cycle starts QEMU again with the same log
             "-chardev", f"file,id=dbg,path={log},append=on", "-device", "isa-debugcon,chardev=dbg"] + (["-cdrom", CD] if CD and Path(CD).exists() else []) + \
         [x.format(work=work) for x in case["qemu"]]
-    q = subprocess.Popen(qemu, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+    q = subprocess.Popen(qemu, stdout=subprocess.DEVNULL, stderr=open(work / "qemu.err", "ab"), start_new_session=True)
     vm = Vm(sock)
 
     def first_start_hang():
@@ -377,7 +410,7 @@ def main():
         q.wait()
         subprocess.run([sys.executable, str(VM / "fatclean.py"), str(raw), str(OFF)], capture_output=True)
         sock.unlink(missing_ok=True)
-        q = subprocess.Popen(qemu, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+        q = subprocess.Popen(qemu, stdout=subprocess.DEVNULL, stderr=open(work / "qemu.err", "ab"), start_new_session=True)
         # the start-up menu after a failed start defaults to Safe mode: choose 1, Normal
         for _ in range(40):
             time.sleep(2)
@@ -412,6 +445,9 @@ def main():
             vm.key("y", 200)
             first_start_hang()
             vm.key("ret", 1)
+            for i in range(case.get("post_pages", 0)):   # wizards for what the new driver finds
+                vm.key("ret", 15)
+                vm.shot(work / f"post{i}.png")
         else:
             vm.key("ret", 3)
             vm.key("ret", 3)
