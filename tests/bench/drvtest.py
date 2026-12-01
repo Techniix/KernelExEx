@@ -119,6 +119,25 @@ CASES = {
         # after kexehci's restart: the audio device's wizard (Windows' usbaudio, from the CD)
         "post_pages": 10,
     },
+    "ehci-storage": {
+        "what": "kexehci + kexumass: a high-speed USB disk on QEMU's ICH9 EHCI starts (regression check for kexehci)",
+        "qemu": ["-drive", "if=none,id=ustick,file={work}/stick.img,format=raw", "-device", "ich9-usb-ehci1,id=ehci",
+                 "-device", "usb-storage,bus=ehci.0,drive=ustick"],
+        "prepare": "stick",
+        "files": ["{sys:kexehci.sys}", str(ROOT / "drivers/usb/ehci/kexehci.inf"), "{sys:kexumass.sys}",
+                  str(ROOT / "drivers/usb/storage/kexumass.inf")],
+        "expect": [r"kexehci: port \d: high-speed device"],
+        "forbid": [r"not supported", r"failed"],
+        "wait": 120,
+        "play": False,
+        "bat": "@C:\\KEXINFO.EXE /q",
+        "batfiles": ["/home/claude/build/core/kexinfo.exe"],
+        "guestfile": "::/KEXINFO.TXT",
+        "guestexpect": r"USB\\VID_46F4&PID_0001\\[^\r\n]*\r\n",
+        "guestforbid": r"USB\\VID_46F4&PID_0001\\[^\r\n]*(PROBLEM|not started)",
+        "install": "inf",
+        "post_pages": 6,
+    },
     "em-wiz": {
         "what": "as em, installed through the wizard's Have Disk (no restart before the driver runs)",
         "nic": "user,model=e1000",
@@ -353,6 +372,9 @@ def main():
             files.append(p)
         else:
             files.append(Path(f.format(work=work)))
+    if case.get("prepare") == "stick":   # a blank 32 MB disk for usb-storage
+        work.mkdir(parents=True, exist_ok=True)
+        subprocess.run(["truncate", "-s", "32M", str(work / "stick.img")], check=True)
     if case.get("prepare") == "usbcom_inf":
         t = Path("/home/claude/build/usbwdm/usbcom/USBCOM.INF").read_bytes()
         t = t.replace(b"%Generic%=UsbCom,USB\\Class_02&SubClass_02",
