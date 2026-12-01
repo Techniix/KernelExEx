@@ -35,7 +35,7 @@ def mt(*a):
 
 class GuestVM:
     def __init__(self, work, base=BASE, qemu="qemu-system-i386", extra=(), files=None, run=None, cpu="pentium2",
-                 mem=256, keep=False):
+                 mem=256, keep=False, drivers=None, wizards=False):
         self.work = Path(work)
         self.work.mkdir(parents=True, exist_ok=True)
         self.disk = self.work / "disk.img"
@@ -45,6 +45,12 @@ class GuestVM:
         self.keep = keep
         subprocess.run(["cp", "--sparse=always", str(base), str(self.disk)], check=True)
         mt("mcopy", "-o", "-i", self.img, KEXGUEST, "::/WINDOWS/KEXGUEST.EXE")
+        if drivers:   # driver files + INFs, installed as setup installs them (bench/drvtest)
+            from drvtest import install_like_setup
+            install_like_setup(self.disk, [Path(f) for f in drivers], self.work)
+            for n in ("DRVIDX.BIN", "DRVDATA.BIN"):
+                subprocess.run(["mdel", "-i", self.img, f"::/WINDOWS/INF/{n}"], capture_output=True)
+        self.wizards = wizards or bool(drivers)
         for local, guest in (files or {}).items():
             mt("mcopy", "-o", "-i", self.img, local, "::/" + guest.replace("C:\\", "").replace("\\", "/"))
         keys = {"KexGuest": "C:\\WINDOWS\\KEXGUEST.EXE"}
@@ -62,19 +68,42 @@ class GuestVM:
         for s in (self.mon, self.kxg):
             if os.path.exists(s):
                 os.remove(s)
-        self.q = subprocess.Popen([qemu, "-M", "pc", "-cpu", cpu, "-m", str(mem), "-rtc", "base=localtime",
+        self.args = [qemu, "-M", "pc", "-cpu", cpu, "-m", str(mem), "-rtc", "base=localtime",
                                    "-drive", f"file={self.disk},format=raw,if=ide,index=0", "-nic", "user,model=pcnet",
                                    "-cdrom", "/home/claude/w98/ko_win98_se_oem.iso", "-boot", "c", "-vga", "cirrus",
                                    "-display", "none", "-monitor", f"unix:{self.mon},server,nowait",
                                    "-chardev", f"socket,id=kxg,path={self.kxg},server=on,wait=off",
-                                   "-serial", "chardev:kxg", *extra],
-                                  stdout=subprocess.DEVNULL, stderr=open(self.work / "qemu.err", "wb"),
-                                  start_new_session=True)
+                                   "-serial", "chardev:kxg", *extra]
+        self._start()
         self.vm = Vm(self.mon)
         self.agent = None
         self.wait_agent()
 
-    def wait_agent(self, timeout=400):
+    def _start(self):
+        for sk in (self.mon, self.kxg):
+            if os.path.exists(sk):
+                os.remove(sk)
+        self.q = subprocess.Popen(self.args, stdout=subprocess.DEVNULL, stderr=open(self.work / "qemu.err", "ab"),
+                                  start_new_session=True)
+        time.sleep(1)
+
+    def power_cycle(self):
+        """switch the VM off and on (the disk marked clean first), as a user would"""
+        if self.agent:
+            self.agent.close()
+            self.agent = None
+        self.q.kill()
+        self.q.wait()
+        subprocess.run([sys.executable, str(VMDIR / "fatclean.py"), str(self.disk), "32256"], capture_output=True)
+        self._start()
+
+    def hung_at_start(self):
+        """QEMU's first-start hang: Windows' ISA PnP delay loop with a frozen timer
+        (EIP in C0053Bxx, docs/WIN98.md); it can follow any restart after a device install"""
+        hits = sum(1 for _ in range(6) if 0xC0053B00 <= (self.vm.eip() or 0) < 0xC0053C00 and not time.sleep(0.5))
+        return hits >= 5
+
+    def wait_agent(self, timeout=900):
         """Windows started (start-up menu answered) and kexguest answering"""
         t0 = time.time()
         while time.time() - t0 < timeout:
@@ -84,6 +113,13 @@ class GuestVM:
             if subprocess.run([sys.executable, str(VMDIR / "ismenu.py")], capture_output=True).returncode == 0:
                 self.vm.key("1", 0.5)
                 self.vm.key("ret", 1)
+            elif time.time() - t0 > 120 and self.hung_at_start():
+                print("first-start hang: power cycle")
+                self.power_cycle()
+                t0 = time.time()
+                continue
+            elif self.wizards and time.time() - t0 > 90:
+                self.vm.key("ret", 0.5)   # New Hardware wizards: Next ... Finish; "restart now?": yes
             try:
                 if self.agent is None:
                     self.agent = Agent(sock=self.kxg, timeout=30)
@@ -93,6 +129,14 @@ class GuestVM:
                 self.agent = None
                 time.sleep(5)
         raise TimeoutError("kexguest did not answer")
+
+    def restart(self):
+        """restart Windows through the agent and wait for it to answer again"""
+        self.agent.restart()
+        time.sleep(20)
+        self.agent.close()   # QEMU's socket takes one client at a time
+        self.agent = None
+        return self.wait_agent()
 
     def close(self):
         if self.q.poll() is None:

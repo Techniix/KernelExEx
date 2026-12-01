@@ -137,6 +137,12 @@ From Dell's setup guide and reviews (to confirm with kexinfo on the machine):
   and runs the boot disk (PASS, QEMU 2026-12-01).
 - Direct3D 8/9: Wine9x component (setup option, off by default; KnownDLLs, so DirectX
   can come before or after; build 40).
+- 2026-12-01 (later): kexguest VM agent + tests/vm/guestvm.py (use it for tests, see
+  CLAUDE.md); Velocity9x (GPL-3.0, release zip) as an optional accelerated display for
+  Intel GMA/HD incl. the E6510 (untestable here: QEMU has no Intel GPU engines); its
+  open point on Ironlake laptops is the panel's native mode (BIOS mode list): a VBIOS
+  mode-table patch for Ironlake (as 915resolution does for older chips) would serve
+  Velocity9x, WINVBE and DOS alike. kexidle: Turbo Boost, CPU temperature.
 - 2026-12-01: USB sound through kexehci passes in QEMU (bench uaudio-uac1: usb-wdm-free's
   uac1 on the high-speed usb-audio, TADA.WAV captured, peak 16307). Windows' own
   usbaudio still stops on that device (UAC1 at high speed). usbcom and absptr ship

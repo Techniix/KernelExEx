@@ -57,6 +57,12 @@ class Agent:
         if self.s:
             self.s.settimeout(0.2)
 
+    def close(self):
+        if self.s:
+            self.s.close()
+        else:
+            os.close(self.f)
+
     # ---- frames ----
     def _send(self, t, payload=b""):
         self.seq = (self.seq + 1) & 0xFF
