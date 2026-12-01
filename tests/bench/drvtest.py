@@ -60,6 +60,7 @@ CASES = {
         "forbid": [r"failed", r"panic"],
         "wait": 150,
         "play": False,
+        "ping": True,
         # Windows finds the card at start-up and installs from its INF folder (as with
         # setup's DevicePath), then asks to restart: no wizard
         "install": "inf",
@@ -287,6 +288,17 @@ def main():
     mtools("mmd", "-i", f"{raw}@@{OFF}", "::/KEXDRV")
     for f in files:
         mtools("mcopy", "-o", "-i", f"{raw}@@{OFF}", str(f), "::/KEXDRV/")
+    if case.get("ping"):
+        (work / "pingt.bat").write_bytes(b"@ping -n 4 10.0.2.2 > C:\\PING.TXT\r\n")
+        mtools("mcopy", "-o", "-i", f"{raw}@@{OFF}", str(work / "pingt.bat"), "::/PINGT.BAT")
+        (work / "ping.reg").write_bytes(b"REGEDIT4\r\n\r\n[HKEY_LOCAL_MACHINE\\Software\\Microsoft\\Windows\\"
+                                        b"CurrentVersion\\Run]\r\n\"KexPing\"=\"C:\\\\PINGT.BAT\"\r\n")
+        mtools("mcopy", "-o", "-i", f"{raw}@@{OFF}", str(work / "ping.reg"), "::/PING.REG")
+        ae = subprocess.run(["mtype", "-i", f"{raw}@@{OFF}", "::/AUTOEXEC.BAT"], capture_output=True).stdout
+        (work / "ae0.bat").write_bytes(ae.rstrip(b"\r\n\x1a") + b"\r\nIF EXIST C:\\PING.REG C:\\WINDOWS\\REGEDIT.EXE "
+                                       b"/L:C:\\WINDOWS\\SYSTEM.DAT /R:C:\\WINDOWS\\USER.DAT C:\\PING.REG\r\n"
+                                       b"IF EXIST C:\\PING.REG DEL C:\\PING.REG\r\n")
+        mtools("mcopy", "-o", "-i", f"{raw}@@{OFF}", str(work / "ae0.bat"), "::/AUTOEXEC.BAT")
     if case.get("install") == "inf":
         install_like_setup(raw, files, work)
         # as setup does: without the driver index Windows reads every INF again
@@ -371,6 +383,14 @@ def main():
             vm.type("sndrec32 /play /close C:\\WINDOWS\\MEDIA\\TADA.WAV")
             vm.key("ret", 40)
             vm.shot(work / "play.png")
+        if case.get("ping"):
+            # traffic through the driver: Windows' ping to QEMU's user-network gateway.
+            # Windows binds TCP/IP to the new adapter and asks to restart once more: yes
+            # (C:\\PINGT.BAT runs at every start from the Run key: no typing into dialogs)
+            vm.key("y", 200)
+            first_start_hang()
+            vm.key("ret", 60)   # log-on box, if any; the ping runs meanwhile
+            vm.shot(work / "ping.png")
     finally:
         if not a.keep:
             q.terminate()
@@ -383,6 +403,12 @@ def main():
         if peak < 1000:
             fails.append("no sound in the captured audio")
     fails += [f"found: {f}" for f in case["forbid"] if re.search(f, text)]
+    if case.get("ping"):
+        subprocess.run([sys.executable, str(VM / "fatclean.py"), str(raw), str(OFF)], capture_output=True)
+        out = subprocess.run(["mtype", "-i", f"{raw}@@{OFF}", "::/PING.TXT"], capture_output=True).stdout
+        print(out.decode("cp949", "replace"))
+        if not re.search(rb"(?i)(reply from|\xc0\xc0\xb4\xe4).*10\.0\.2\.2", out) and b"TTL=" not in out.upper():
+            fails.append("no ping replies from 10.0.2.2")
     print(text[-3000:])
     print(f"screenshot: {work / 'end.png'}")
     print("PASS" if not fails else "FAIL: " + "; ".join(fails))
