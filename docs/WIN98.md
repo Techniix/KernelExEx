@@ -130,6 +130,9 @@ Rules and procedures are in `CLAUDE.md`; this file is facts.
   UAC1 device at high speed it then sends a 3-byte iso URB with a NULL pipe handle and
   stops (UAC1 at high speed is not what that driver was written for); the first URB's
   10 packets went through iTDs to the device (0 errors).
+- usb-wdm-free's uac1 plays through kexehci's iTDs on that same device: ASAP URBs of 8
+  packets, queued 4 deep, 0 errors (bench uaudio-uac1, 2026-12-01). The bench's
+  first_start_hang check now runs at every restart (it also hits after driver installs).
 - QEMU's usb-audio has no handle_attach: at high speed it answers with no descriptors and
   QEMU crashes (fixed in tests/usb/qemu-usb-audio-hs.patch).
 - Full speed iso behind a TT: one siTD per packet (IN: S-mask uframe 0, C-mask 2-7;
