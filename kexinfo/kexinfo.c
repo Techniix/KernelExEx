@@ -433,7 +433,7 @@ static int is_disk_ctl(DEVINST d)
 		for (i = 0; pre[i] && p[i] && ((p[i] | 0x20) == (pre[i] | 0x20)); i++)
 			;
 		if (!pre[i])
-			return 1;
+			return (p[i] | 0x20) == '0' && p[i + 1] == '6' ? 2 : 1;   /* 2: AHCI (CC_0106) */
 	}
 	return 0;
 }
@@ -618,8 +618,8 @@ static void mark(DEVINST d)
 		id[0] = 0;
 		cmId(d, id, sizeof(id), 0);
 		wsprintfA(key, "Enum\\%s", id);
-		if (!reinstall_disks && is_disk_ctl(d))
-			pf("  %s: a disk controller, left alone (kexinfo /reinstall /all includes it)\r\n", id);
+		if (is_disk_ctl(d) && !(reinstall_disks == 1 || (reinstall_disks == 2 && is_disk_ctl(d) == 2)))
+			pf("  %s: a disk controller, left alone (kexinfo /reinstall /ahci includes AHCI ones, /all every one)\r\n", id);
 		else if (id[0] && RegDeleteKeyA(HKEY_LOCAL_MACHINE, key) == ERROR_SUCCESS)
 		{
 			/* forgotten: at the next start Windows meets it as a new device and finds
@@ -793,6 +793,8 @@ void entrypoint(void)
 				re = quiet = 1;
 			if ((c[1] | 0x20) == 'a' && (c[2] | 0x20) == 'l')
 				reinstall_disks = 1;
+			if ((c[1] | 0x20) == 'a' && (c[2] | 0x20) == 'h')
+				reinstall_disks = 2;   /* /ahci: the AHCI controllers among the disk controllers */
 			if ((c[1] | 0x20) == 'i' && (c[2] | 0x20) == 'n')
 				intel_force = 1;
 		}

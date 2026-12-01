@@ -74,6 +74,7 @@
   Var ENABLEBUTTON
   Var WARNING_TEXT
   Var StartMenuFolder
+  Var KexReinstallAll
 
 ;--------------------------------
 ;Install types. "Recommended": the software (TLS, APIs, clock sync, XInput),
@@ -665,6 +666,7 @@ LangString DESC_GRPCHIP ${LANG_ENGLISH} "Chipset device names and onboard sound.
 LangString DESC_GRPWIFI ${LANG_ENGLISH} "Wi-Fi with WPA2 for USB adapters, with a taskbar icon and a Control Panel icon to choose a network and type its password."
 LangString DESC_GRPVM ${LANG_ENGLISH} "For running Windows 98 in a virtual machine."
 LangString DESC_KEXVIO ${LANG_ENGLISH} "The virtio network adapter of QEMU/KVM, Proxmox and VirtualBox (virtio-net): faster than an emulated network card. OpenBSD's vio driver."
+LangString DESC_KEXAHCIBOOT ${LANG_ENGLISH} "Also runs the disk Windows starts from through the AHCI driver instead of the slow BIOS route (MS-DOS compatibility mode): faster disk access. Advanced: if Windows then no longer starts, choose Command prompt only in the start menu (F8) and type DEL C:\WINDOWS\SYSTEM\IOSUBSYS\KEXAHCI.MPD"
 LangString DESC_KEXAHCI ${LANG_ENGLISH} "SATA hard disks, SSDs and DVD drives on boards whose SATA controller is in AHCI mode (most boards since 2008; Windows 98 does not see those disks at all). Not needed when the BIOS has the controller in IDE mode."
 LangString DESC_KEXSDHC ${LANG_ENGLISH} "Built-in SD card readers (Ricoh, O2Micro, JMicron, TI, Intel and other standard SD host controllers, such as the Latitude E6510's): SD, SDHC and SDXC cards appear as a removable drive. Not MMC cards, not USB card readers (those use USB mass storage)."
 LangString DESC_KEXNVME ${LANG_ENGLISH} "NVMe SSDs: M.2 NVMe drives and PCIe SSD cards (Windows 98 does not see them at all). For a second drive: booting Windows 98 from an NVMe SSD needs a BIOS that can boot from it."
@@ -776,6 +778,24 @@ Section /o "SATA disks in AHCI mode" SECKEXAHCI
   WriteRegStr HKLM "Software\KernelEx\Components" "KexAhci" "1"
   ;Windows 98 finds drivers by itself only in its INF folder
   !insertmacro KexInfOther_kexahci
+SectionEnd
+
+Section /o "Boot disk through the AHCI driver too (advanced)" SECKEXAHCIBOOT
+  ;Windows 98 starts from an AHCI disk through the BIOS (MS-DOS compatibility mode:
+  ;slow, and every disk access stops the system). Windows met the AHCI controller
+  ;before KernelExEx and never offers it a driver again; kexinfo /reinstall /ahci makes
+  ;it forget the AHCI controllers too, so at the next start kexahci takes the boot
+  ;disk over (tested in QEMU: Windows starts from an AHCI disk and runs it through
+  ;kexahci). Recovery if Windows no longer starts: Command prompt only (F8), then
+  ;DEL C:\WINDOWS\SYSTEM\IOSUBSYS\KEXAHCI.MPD
+  SetOutPath "$INSTDIR\drivers\storage"
+  File "drivers\storage\kexahci.mpd"
+  File "drivers\storage\kexahci.inf"
+  SetOutPath "$INSTDIR"
+  !insertmacro KexDevicePath "$INSTDIR\drivers\storage"
+  WriteRegStr HKLM "Software\KernelEx\Components" "KexAhci" "1"
+  !insertmacro KexInfOther_kexahci
+  StrCpy $KexReinstallAll "/ahci"
 SectionEnd
 
 Section /o "NVMe SSDs (M.2, PCIe)" SECKEXNVME
@@ -1536,7 +1556,7 @@ Section "-KexReinstall"
   SetOutPath "$PLUGINSDIR"
   File "/oname=$PLUGINSDIR\kexinfo.exe" "kexinfo\kexinfo.exe"
   DetailPrint "Looking for devices that are waiting for a driver"
-  ExecWait '"$PLUGINSDIR\kexinfo.exe" /reinstall'
+  ExecWait '"$PLUGINSDIR\kexinfo.exe" /reinstall $KexReinstallAll'
   SetOutPath "$INSTDIR"
 SectionEnd
 
@@ -1573,6 +1593,7 @@ SectionEnd
   !insertmacro MUI_DESCRIPTION_TEXT ${SECKEXRAM} $(DESC_KEXRAM)
   !insertmacro MUI_DESCRIPTION_TEXT ${SECKEXATA} $(DESC_KEXATA)
   !insertmacro MUI_DESCRIPTION_TEXT ${SECKEXAHCI} $(DESC_KEXAHCI)
+  !insertmacro MUI_DESCRIPTION_TEXT ${SECKEXAHCIBOOT} $(DESC_KEXAHCIBOOT)
   !insertmacro MUI_DESCRIPTION_TEXT ${SECKEXNVME} $(DESC_KEXNVME)
   !insertmacro MUI_DESCRIPTION_TEXT ${SECKEXSDHC} $(DESC_KEXSDHC)
   !insertmacro MUI_DESCRIPTION_TEXT ${SECKEXEM} $(DESC_KEXEM)

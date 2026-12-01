@@ -131,6 +131,9 @@ From Dell's setup guide and reviews (to confirm with kexinfo on the machine):
   longer starts Welcome.
 - Build 36: kexidle (CPU idle, ticked by default), kexbsd on KEDCL, WINVBE LP watermarks.
   Waiting for E6510 reports on builds 34-36 (display, sound, touchpad, Ethernet, Wi-Fi).
-- Open questions for the user: switch the E6510's boot disk to kexahci (AHCI) via
-  `kexinfo /reinstall /all` (setup option?); newer OpenGL/D3D8-9 via mesa9x/wine9x
+- Setup option "Boot disk through the AHCI driver too (advanced)": kexinfo /reinstall
+  /ahci (only CC_0106 disk controllers). tests/storage/ahciboot.py: Windows started from
+  an AHCI disk with the controller at problem 28 -> /reinstall /ahci -> kexahci installs
+  and runs the boot disk (PASS, QEMU 2026-12-01).
+- Open question for the user: newer OpenGL/D3D8-9 via mesa9x/wine9x
   (needs the DirectX 9 runtime from Microsoft, which we cannot ship).
