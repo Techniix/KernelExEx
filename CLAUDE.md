@@ -40,3 +40,8 @@ Dell Latitude E6510). Branch `renaissance`, pushed as `main`.
 - Test builds: package in /home/claude/pkg/tbNN (copy the previous one, new README section
   on top), then `toolchain/publish_testbuild.py ZIP N "msg"`.
 - Tests: see the "Test rig" section of docs/WIN98.md.
+- **Drive test VMs through kexguest** (tests/vm/guestvm.py: GuestVM boots the settled
+  image with kexguest on COM1): put files in, run programs (output captured), read
+  results, restart Windows, all while it runs. Use it instead of mtools edits plus a
+  restart per check wherever the test does not need Windows' first-start/device-install
+  path; new test tools go there too (user's rule, 2026-12-01).

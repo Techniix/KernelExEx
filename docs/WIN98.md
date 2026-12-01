@@ -224,6 +224,12 @@ Rules and procedures are in `CLAUDE.md`; this file is facts.
   image are forgotten once via AUTOEXEC; `ping`/`bat` cases run a batch file from the Run
   key; KEEPDISK=1 keeps the disk. Debug output: drivers built with --debugcon write to
   port E9h.
+- kexguest (guest agent, kexguest/kexguest.c; host tools/kexguest_host.py; test harness
+  tests/vm/guestvm.py): COM1 as a QEMU socket chardev (-serial chardev:kxg). Put/get
+  files (uploads in 32 KB frames: ~50 KB/s under TCG, downloads faster), list, delete,
+  run programs (exit codes of Win32 programs; through COMMAND.COM 98 reports 0), the
+  clipboard both ways, Send To > Host, restart. tests/vm/guesttest.py: PASS 2026-12-01.
+  QEMU's TCG CPUs set CPUID's hypervisor bit (kexguest's "in a VM" test holds).
 - tests/display/ilk-vga.patch: QEMU device imitating Ironlake + LVDS panel.
 - tests/display/vesatest.py --winvbe with D3DTEST=1: WINVBE + Wine9x + d3dtest.exe from the
   Run key; the result is C:\D3D9.TXT (read back render-target pixels).

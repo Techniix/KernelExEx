@@ -51,6 +51,10 @@ project) without delay. Contact us through the project's GitHub issues.
 - **Yeo Kheng Meng (yeokm1)**: xHCI98 (GPL-2.0-or-later): kexehci uses its composite
   device rules (xhci_func.c, drivers/usb/common/xhci98) unchanged; xpad98 (usb-wdm-free):
   kexpad's Xbox One/Series support (gip.c) and device table (devtab.c), from Linux xpad.
+- **Michael Dale**: Velocity9x (GPL-3.0), the accelerated Intel GMA/HD display driver
+  KernelExEx offers as a separate program (its release, toolchain/fetch_velocity9x.py).
+- **giulioz (clip98) and Felix Rieseberg (Windows 95 Electron's W95TOOLS)**: the idea of
+  a serial-port / host-channel guest agent for Windows 9x that kexguest also uses.
 - **The Mesa project**: Mesa 7.8.2 (MIT), the renderer of WINVBE's OpenGL driver.
 - **mintsuki**: CREGFIX (0BSD), the idea behind KEXMEM's control-register reset.
 - **Damien Bergamini and Atheros Communications**: OpenBSD's athn driver (ISC), the

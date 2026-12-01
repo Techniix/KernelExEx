@@ -682,6 +682,7 @@ LangString DESC_KEXACPI ${LANG_ENGLISH} "For laptops: shows the battery's charge
 LangString DESC_KEXTOUCH ${LANG_ENGLISH} "For laptops: ALPS touchpads get tap-to-click, two-finger and edge scrolling; TrackPoints scroll with the middle button; other PS/2 mice get the wheel. Replaces the standard PS/2 mouse driver (uninstalling puts it back). Settings in the Start menu."
 LangString DESC_KEXINFO ${LANG_ENGLISH} "A hardware report (Start menu: Hardware report): every device with its IDs, driver, problems and resources, the firmware, and the KernelExEx driver logs, in C:\KEXINFO.TXT for bug reports."
 LangString DESC_KEXV9X ${LANG_ENGLISH} "Velocity9x by Michael Dale: a display driver for Intel GMA and HD Graphics (including the Dell Latitude E6510's Intel HD) that uses the chip itself for DirectDraw, Direct3D, OpenGL and Glide games, instead of WINVBE's software drawing. Experimental on Intel HD laptops; the panel's own resolution needs its video BIOS to list it. If the screen stays black after the restart: start in Safe Mode (F8) and follow drivers\display\velocity9x\RECOVER.TXT."
+LangString DESC_KEXGUEST ${LANG_ENGLISH} "For Windows 98 in a virtual machine (QEMU, VirtualBox, VMware, 86Box...): shares the clipboard with the host, copies files both ways (Send To > Host), and lets the host run programs, through the first serial port connected to kexguest_host.py on the host (see kexguest\README.TXT). Does nothing on a real computer."
 LangString DESC_KEXD3D ${LANG_ENGLISH} "Wine9x by JHRobotics: Direct3D 8 and 9 (games from about 2001 to 2006) drawn through the display driver's OpenGL, e.g. WINVBE's. Most games also need the DirectX 9.0c runtime (from Microsoft). Install DirectX before or after KernelExEx: Microsoft's files are not changed. A program can be sent back to them under HKLM\Software\D9Switcher (e.g. game.exe = system). Software rendering: older and simpler games run best."
 LangString DESC_KEXIDLE ${LANG_ENGLISH} "Lets the processor rest when Windows has nothing to do (Windows 98 keeps it busy otherwise): a cooler, quieter computer and a longer battery life. Runs kexidle.exe at start-up; kexidle /stop ends it."
 LangString DESC_KEXKEYS ${LANG_ENGLISH} "Makes laptop Fn volume/mute keys and USB keyboard media keys work: volume up/down and mute change the master volume; play/stop/next/previous control Winamp."
@@ -1239,6 +1240,21 @@ Section "CPU idle (cooler, quieter, longer on battery)" SECKEXIDLE
   WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Run" "KexIdle" '"$SYSDIR\kexidle.exe"'
   Exec '"$SYSDIR\kexidle.exe"'
   WriteRegStr HKLM "Software\KernelEx\Components" "KexIdle" "1"
+SectionEnd
+
+Section "Virtual machine integration (clipboard, files)" SECKEXGUEST
+  ;kexguest.exe: in a virtual machine (CPUID's hypervisor bit; on real hardware it exits
+  ;at once) a guest agent on COM1: clipboard both ways, files, programs, with
+  ;kexguest_host.py on the host (kexguest/kexguest.c)
+  !insertmacro KexUpd "kexguest\kexguest.exe" "$SYSDIR" "kexguest.exe"
+  SetOutPath "$INSTDIR\kexguest"
+  File "kexguest\kexguest_host.py"
+  File "kexguest\README.TXT"
+  SetOutPath "$INSTDIR"
+  WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Run" "KexGuest" '"$SYSDIR\kexguest.exe"'
+  CreateShortCut "$SENDTO\Host (virtual machine).lnk" "$SYSDIR\kexguest.exe" "/send"
+  Exec '"$SYSDIR\kexguest.exe"'
+  WriteRegStr HKLM "Software\KernelEx\Components" "KexGuest" "1"
 SectionEnd
 
 Section /o "Multimedia keys (volume, mute, media)" SECKEXKEYS
@@ -1838,6 +1854,7 @@ SectionEnd
   !insertmacro MUI_DESCRIPTION_TEXT ${SECKEXKEYS} $(DESC_KEXKEYS)
   !insertmacro MUI_DESCRIPTION_TEXT ${SECKEXIDLE} $(DESC_KEXIDLE)
   !insertmacro MUI_DESCRIPTION_TEXT ${SECKEXD3D} $(DESC_KEXD3D)
+  !insertmacro MUI_DESCRIPTION_TEXT ${SECKEXGUEST} $(DESC_KEXGUEST)
   !insertmacro MUI_DESCRIPTION_TEXT ${SECKEXV9X} $(DESC_KEXV9X)
   !insertmacro MUI_DESCRIPTION_TEXT ${SECKEXMEM} $(DESC_KEXMEM)
   !insertmacro MUI_DESCRIPTION_TEXT ${SECKEXMEMX} $(DESC_KEXMEMX)
@@ -2294,6 +2311,14 @@ Section "Uninstall"
     DeleteRegValue HKLM "Software\KernelEx\Components" "KexTouchOldDriver"
     DeleteRegValue HKLM "Software\KernelEx\Components" "KexTouchOldIni"
   un_kextouch_done:
+  ReadRegStr $0 HKLM "Software\KernelEx\Components" "KexGuest"
+  StrCmp $0 "1" 0 un_kexguest_done
+    DeleteRegValue HKLM "Software\Microsoft\Windows\CurrentVersion\Run" "KexGuest"
+    Exec '"$SYSDIR\kexguest.exe" /stop'
+    Delete "$SENDTO\Host (virtual machine).lnk"
+    Delete /REBOOTOK "$SYSDIR\kexguest.exe"
+    RMDir /r "$INSTDIR\kexguest"
+  un_kexguest_done:
   ReadRegStr $0 HKLM "Software\KernelEx\Components" "KexIdle"
   StrCmp $0 "1" 0 un_kexidle_done
     DeleteRegValue HKLM "Software\Microsoft\Windows\CurrentVersion\Run" "KexIdle"

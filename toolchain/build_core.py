@@ -699,6 +699,15 @@ def build_kexidle(b: Build):
     b.link("kexidle", objs, ["kexcrt", "kernel32"], base="0x400000", entry="entrypoint", kind="exe")
 
 
+def build_kexguest(b: Build):
+    """kexguest.exe: a VM guest agent (clipboard, files, programs) over a serial port;
+    the host side is tools/kexguest_host.py."""
+    d = ROOT / "kexguest"
+    objs = b.compile("kexguest", [d / "kexguest.c"], ["-D_WIN32_WINNT=0x0400", *COMPAT])
+    b.link("kexguest", objs, ["kexcrt", "kernel32", "user32", "advapi32"], base="0x400000", entry="entrypoint",
+           kind="exe")
+
+
 def build_kextouch_exe(b: Build):
     """kextouch.exe: KEXTOUCH.VXD's helper (wheel events, settings window, report)."""
     d = ROOT / "kextouch"
@@ -798,7 +807,7 @@ STEPS = {"kexcrt": build_kexcrt, "k32ord": build_k32ord, "core": build_core, "ge
          "kexbases": build_kexbases, "kexbasen": build_kexbasen, "sheet": build_sheet, "kexCOM": build_kexcom,
          "auxiliary": build_auxiliary, "verify": build_verify, "vxd": build_vxd,
          "kexwifi": build_kexwifi, "kexvmm": build_kexvmm, "kexfatp": build_kexfatp, "kexramt": build_kexramt, "kexram": build_kexram, "kexfat": build_kexfat,
-         "kexacpi": build_kexacpi, "kexpower": build_kexpower, "kexmem": build_kexmem, "kexinfo": build_kexinfo, "kexkeys": build_kexkeys, "kextouch": build_kextouch, "kexdiag": build_kexdiag, "kexidle": build_kexidle, "kextouchx": build_kextouch_exe, "kexmedia": build_kexmedia, "kexpatch": build_kexpatch}
+         "kexacpi": build_kexacpi, "kexpower": build_kexpower, "kexmem": build_kexmem, "kexinfo": build_kexinfo, "kexkeys": build_kexkeys, "kextouch": build_kextouch, "kexdiag": build_kexdiag, "kexidle": build_kexidle, "kexguest": build_kexguest, "kextouchx": build_kextouch_exe, "kexmedia": build_kexmedia, "kexpatch": build_kexpatch}
 
 
 def main():
