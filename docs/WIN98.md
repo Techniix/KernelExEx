@@ -141,6 +141,22 @@ Rules and procedures are in `CLAUDE.md`; this file is facts.
 - Projects built with MSVC 6 + Microsoft DDKs (xhci98, usb-wdm-free): we do not use those
   tools; port or ship the project's own builds as a separate component.
 
+- Drivers written for MSVC 6 and the 98/2000 DDKs (usb-wdm-free) build unchanged with
+  `wdm.MSVC_COMPAT` (-mrtd: cl /Gz makes __stdcall the default; -fms-extensions
+  -fasm-blocks for `__asm { }`; -w; BINARY_COMPATIBLE=1) plus `wdm.msvc_runtime()`
+  (memset/memcpy, 64-bit division). toolchain/wdm/build_usbwdm.py compares each build's
+  imports with the released binary: rtl815x, ax179f, ax772f, sr9700f, usbprn, absptr,
+  xpad98 import exactly what MSVC's builds import (2026-12-01).
+- MSVC code calls imports without dllimport (the import library's thunk): wdm.link
+  resolves undefined plain `_Name@N` against the 98 SE tables too.
+- NDIS on Windows 98: an NDIS_BUFFER is NDIS's own structure, not an MDL, and NDIS spin
+  locks are NDIS's. mingw-w64's ndis.h maps NdisQueryBuffer, NdisFreeBuffer,
+  NdisAllocateSpinLock, NdisGetCurrentSystemTime and others to NT macros (IoFreeMdl,
+  KeQuerySystemTime...): wrong on 98. Our ndis.h imports the functions when
+  BINARY_COMPATIBLE=1 (the DDK's switch). NdisMSetTimer is the DDK's macro for
+  NdisSetTimer (98's NDIS has no NdisMSetTimer export).
+- mingw-w64's hidclass.h needs hidusage.h first (toolchain/wdm/include/hidclass.h does it).
+
 ## Test rig (QEMU)
 
 - Base image: /home/claude/vm/settled-cirrus-pcnet.img (Korean 98 SE, all bench hardware
@@ -160,6 +176,9 @@ Rules and procedures are in `CLAUDE.md`; this file is facts.
 - tests/display/ilk-vga.patch: QEMU device imitating Ironlake + LVDS panel.
 - tests/display/vesatest.py --winvbe with D3DTEST=1: WINVBE + Wine9x + d3dtest.exe from the
   Run key; the result is C:\D3D9.TXT (read back render-target pixels).
+- tests/bench/drvtest.py "guestfile"/"guestexpect"/"guestforbid": check a file the
+  Run-key batch wrote in the guest; "bat": "@C:\\KEXINFO.EXE /q" with kexinfo.exe in
+  "batfiles" gives the hardware report (every device, its problem code, its driver files).
 - vesatest.py uses net-pci.img, which sometimes stops at boot with fatal exception 0E at
   0028:C00315B0: rerun before suspecting the change.
 - QEMU's usb-serial is an FTDI FT232R (0403:6001); with usbcom it is COM3 (bench usbcom case,

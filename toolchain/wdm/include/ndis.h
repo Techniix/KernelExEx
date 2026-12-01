@@ -1,4 +1,4 @@
-/* mingw-w64 ddk/ndis.h with two fixes for KernelExEx (duplicate
+/* mingw-w64 ddk/ndis.h with fixes: NDIS_STRING_CONST added, NdisMSetTimer as the DDK macro, BINARY_COMPATIBLE for KernelExEx (duplicate
  * NDIS_REQUEST_TYPE, missing comma). The mingw-w64 headers are public domain/ZPL. */
 /*
  * ndis.h
@@ -34,6 +34,13 @@
 #ifndef _NDIS_
 #define _NDIS_
 
+/* BINARY_COMPATIBLE=1 (the DDK's switch, as for Windows 9x builds): the NDIS
+ * functions below are imported from ndis.sys instead of the NT macros. On
+ * Windows 98 an NDIS_BUFFER is NDIS's own structure, not an MDL, and NDIS
+ * spin locks are NDIS's: the NT macros are wrong there. */
+#ifndef BINARY_COMPATIBLE
+#define BINARY_COMPATIBLE 0
+#endif
 #ifndef NDIS_WDM
 #define NDIS_WDM 0
 #endif
@@ -339,6 +346,10 @@ typedef PVOID NDIS_HANDLE, *PNDIS_HANDLE;
 
 typedef ANSI_STRING NDIS_ANSI_STRING, *PNDIS_ANSI_STRING;
 typedef UNICODE_STRING NDIS_STRING, *PNDIS_STRING;
+/* the DDK's (missing in mingw-w64) */
+#ifndef NDIS_STRING_CONST
+#define NDIS_STRING_CONST(x) { sizeof(L##x) - 2, sizeof(L##x), L##x }
+#endif
 
 typedef MDL NDIS_BUFFER, *PNDIS_BUFFER;
 
@@ -2829,14 +2840,15 @@ NTAPI
 NdisFreeBufferPool(
   IN NDIS_HANDLE PoolHandle);
 
-/*
+#if BINARY_COMPATIBLE
 NDISAPI
 VOID
 NTAPI
 NdisFreeBuffer(
   IN PNDIS_BUFFER Buffer);
-*/
+#else
 #define NdisFreeBuffer IoFreeMdl
+#endif
 
 NDISAPI
 VOID
@@ -2947,7 +2959,7 @@ NdisDprAllocatePacketNonInterlocked(
   (Packet)->Private.ValidCounts = FALSE;        \
 }
 
-/*
+#if BINARY_COMPATIBLE
 NDISAPI
 VOID
 NTAPI
@@ -2955,13 +2967,14 @@ NdisQueryBuffer(
   IN PNDIS_BUFFER Buffer,
   OUT PVOID *VirtualAddress OPTIONAL,
   OUT PUINT Length);
-*/
+#else
 #define NdisQueryBuffer(_Buffer, _VirtualAddress, _Length) {         \
   if (ARGUMENT_PRESENT(_VirtualAddress)) {                           \
     *(PVOID *)(_VirtualAddress) = MmGetSystemAddressForMdl(_Buffer); \
   }                                                                  \
   *(_Length) = MmGetMdlByteCount(_Buffer);                           \
 }
+#endif
 
 NDISAPI
 VOID
@@ -3221,16 +3234,17 @@ NdisCopyBuffer(
   }
 #endif
 
-/*
+#if BINARY_COMPATIBLE
 NDISAPI
 VOID
 NTAPI
 NdisAdjustBufferLength(
   IN PNDIS_BUFFER Buffer,
   IN UINT Length);
-*/
+#else
 #define NdisAdjustBufferLength(Buffer, Length) \
   (((Buffer)->ByteCount) = (Length))
+#endif
 
 #if NDIS_SUPPORT_NDIS6
 #define NdisAdjustMdlLength(_Mdl, _Length) \
@@ -3246,14 +3260,15 @@ NdisBufferLength(
 */
 #define NdisBufferLength MmGetMdlByteCount
 
-/*
+#if BINARY_COMPATIBLE
 NDISAPI
 PVOID
 NTAPI
 NdisBufferVirtualAddress(
   IN PNDIS_BUFFER Buffer);
-*/
+#else
 #define NdisBufferVirtualAddress MmGetSystemAddressForMdl
+#endif
 
 #define NdisBufferVirtualAddressSafe MmGetSystemAddressForMdlSafe
 
@@ -3263,18 +3278,19 @@ NTAPI
 NDIS_BUFFER_TO_SPAN_PAGES(
   IN PNDIS_BUFFER Buffer);
 
-/*
+#if BINARY_COMPATIBLE
 NDISAPI
 VOID
 NTAPI
 NdisGetBufferPhysicalArraySize(
   IN PNDIS_BUFFER Buffer,
   OUT PUINT ArraySize);
-*/
+#else
 #define NdisGetBufferPhysicalArraySize(Buffer, ArraySize) \
   (*(ArraySize) = NDIS_BUFFER_TO_SPAN_PAGES(Buffer))
+#endif
 
-/*
+#if BINARY_COMPATIBLE
 NDISAPI
 VOID
 NTAPI
@@ -3282,11 +3298,12 @@ NdisQueryBufferOffset(
   IN PNDIS_BUFFER Buffer,
   OUT PUINT Offset,
   OUT PUINT Length);
-*/
+#else
 #define NdisQueryBufferOffset(_Buffer, _Offset, _Length) { \
   *(_Offset) = MmGetMdlByteOffset(_Buffer);                \
   *(_Length) = MmGetMdlByteCount(_Buffer);                 \
 }
+#endif
 
 /*
  * PVOID
@@ -3926,15 +3943,16 @@ NdisWritePcmciaAttributeMemory(
 
 /* String management routines */
 
-/*
+#if BINARY_COMPATIBLE
 NDISAPI
 NDIS_STATUS
 NTAPI
 NdisAnsiStringToUnicodeString(
   IN OUT PNDIS_STRING DestinationString,
   IN PNDIS_ANSI_STRING SourceString);
-*/
+#else
 #define NdisAnsiStringToUnicodeString(_us, _as) RtlAnsiStringToUnicodeString(_us, _as, FALSE)
+#endif
 
 /*
  * BOOLEAN
@@ -3947,15 +3965,16 @@ NdisAnsiStringToUnicodeString(
 
 #define NdisEqualUnicodeString RtlEqualUnicodeString
 
-/*
+#if BINARY_COMPATIBLE
 NDISAPI
 VOID
 NTAPI
 NdisInitAnsiString(
   IN OUT PNDIS_ANSI_STRING DestinationString,
   IN PCSTR SourceString);
-*/
+#else
 #define NdisInitAnsiString RtlInitString
+#endif
 
 NDISAPI
 VOID
@@ -3964,74 +3983,81 @@ NdisInitUnicodeString(
   IN OUT PNDIS_STRING  DestinationString,
   IN PCWSTR  SourceString);
 
-/*
+#if BINARY_COMPATIBLE
 NDISAPI
 NDIS_STATUS
 NTAPI
 NdisUnicodeStringToAnsiString(
   IN OUT PNDIS_ANSI_STRING DestinationString,
   IN PNDIS_STRING SourceString);
-*/
+#else
 #define NdisUnicodeStringToAnsiString(_as, _us) RtlUnicodeStringToAnsiString(_as, _us, FALSE)
+#endif
 
 #define NdisFreeString(_s) NdisFreeMemory((_s).Buffer, (_s).MaximumLength, 0)
 #define NdisPrintString(_s) DbgPrint("%ls", (_s).Buffer)
 
 /* Spin lock reoutines */
 
-/*
+#if BINARY_COMPATIBLE
 NDISAPI
 VOID
 NTAPI
 NdisAllocateSpinLock(
   IN PNDIS_SPIN_LOCK SpinLock);
-*/
+#else
 #define NdisAllocateSpinLock(_SpinLock) KeInitializeSpinLock(&(_SpinLock)->SpinLock)
+#endif
 
-/*
+#if BINARY_COMPATIBLE
 NDISAPI
 VOID
 NTAPI
 NdisFreeSpinLock(
   IN PNDIS_SPIN_LOCK  SpinLock);
-*/
+#else
 #define NdisFreeSpinLock(_SpinLock)
+#endif
 
-/*
+#if BINARY_COMPATIBLE
 NDISAPI
 VOID
 NTAPI
 NdisAcquireSpinLock(
   IN PNDIS_SPIN_LOCK  SpinLock);
-*/
+#else
 #define NdisAcquireSpinLock(_SpinLock) KeAcquireSpinLock(&(_SpinLock)->SpinLock, &(_SpinLock)->OldIrql)
+#endif
 
-/*
+#if BINARY_COMPATIBLE
 NDISAPI
 VOID
 NTAPI
 NdisReleaseSpinLock(
   IN PNDIS_SPIN_LOCK  SpinLock);
-*/
+#else
 #define NdisReleaseSpinLock(_SpinLock) KeReleaseSpinLock(&(_SpinLock)->SpinLock,(_SpinLock)->OldIrql)
+#endif
 
-/*
+#if BINARY_COMPATIBLE
 NDISAPI
 VOID
 NTAPI
 NdisDprAcquireSpinLock(
   IN PNDIS_SPIN_LOCK  SpinLock);
-*/
+#else
 #define NdisDprAcquireSpinLock(_SpinLock) KeAcquireSpinLockAtDpcLevel(&(_SpinLock)->SpinLock)
+#endif
 
-/*
+#if BINARY_COMPATIBLE
 NDISAPI
 VOID
 NTAPI
 NdisDprReleaseSpinLock(
   IN PNDIS_SPIN_LOCK  SpinLock);
-*/
+#else
 #define NdisDprReleaseSpinLock(_SpinLock) KeReleaseSpinLockFromDpcLevel(&(_SpinLock)->SpinLock)
+#endif
 
 /* I/O routines */
 
@@ -4346,14 +4372,15 @@ NdisInitializeString(
  */
 #define NdisStallExecution KeStallExecutionProcessor
 
-/*
+#if BINARY_COMPATIBLE
 NDISAPI
 VOID
 NTAPI
 NdisGetCurrentSystemTime(
   IN PLARGE_INTEGER  pSystemTime);
-*/
+#else
 #define NdisGetCurrentSystemTime KeQuerySystemTime
+#endif
 
 #if NDIS_SUPPORT_60_COMPATIBLE_API
 NDISAPI
@@ -5415,12 +5442,8 @@ NdisMRegisterIoPortRange(
   IN UINT  InitialPort,
   IN UINT  NumberOfPorts);
 
-NDISAPI
-VOID
-NTAPI
-NdisMSetTimer(
-  IN PNDIS_MINIPORT_TIMER  Timer,
-  IN UINT  MillisecondsToDelay);
+/* the 2000 DDK's x86 macro: Windows 98's NDIS exports NdisSetTimer only */
+#define NdisMSetTimer(_Timer, _Delay) NdisSetTimer((PNDIS_TIMER)(_Timer), _Delay)
 
 NDISAPI
 VOID

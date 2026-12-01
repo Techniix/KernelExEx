@@ -114,6 +114,7 @@ NdisMDeregisterIoPortRange
 NdisMFlushLog
 NdisMFreeMapRegisters
 NdisMFreeSharedMemory
+NdisMGetDeviceProperty
 NdisMIndicateStatus
 NdisMIndicateStatusComplete
 NdisMInitializeTimer

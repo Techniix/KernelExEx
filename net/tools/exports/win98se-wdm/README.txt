@@ -23,3 +23,5 @@ IoQueueWorkItem (use ExQueueWorkItem), MmMapLockedPagesSpecifyCache.
 SCSIPORT.SYS (upper case, as miniports import it): the ScsiPort functions Windows 98 SE's SCSIPORT.PDR implements
 for NT SCSI miniports (.mpd), from its name table, plus every name a
 miniport on the 98 SE CD imports.
+ndis.sys also has NdisMGetDeviceProperty: imported by usb-wdm-free's RTL815X.SYS,
+whose 98 SE runs (its STAGE.TXT records) resolve it (2026-12-01).

@@ -85,6 +85,24 @@ CASES = {
         "install": "inf",
         "wizard_pages": 14,   # Windows' UHCI driver first, then the adapter
     },
+    "absptr": {
+        "what": "usb-wdm-free's absptr built from source (build_usbwdm.py) on QEMU's Wacom PenPartner tablet on UHCI: the device starts",
+        "nic": "user,model=pcnet",
+        "qemu": ["-usb", "-device", "usb-wacom-tablet"],
+        "files": ["/home/claude/build/usbwdm-src/absptr.sys", "/home/claude/build/usbwdm/absptr/absptr.inf"],
+        "expect": [],
+        "forbid": [],
+        "wait": 150,
+        "play": False,
+        # the hardware report (kexinfo /q) written by the Run-key batch file
+        "bat": "@C:\\KEXINFO.EXE /q",
+        "batfiles": ["/home/claude/build/core/kexinfo.exe"],
+        "guestfile": "::/KEXINFO.TXT",
+        "guestexpect": r"USB\\VID_056A&PID_0000\\[^\r\n]*\r\n",
+        "guestforbid": r"USB\\VID_056A&PID_0000\\[^\r\n]*(PROBLEM|not started)",
+        "install": "inf",
+        "wizard_pages": 14,
+    },
     "em-wiz": {
         "what": "as em, installed through the wizard's Have Disk (no restart before the driver runs)",
         "nic": "user,model=e1000",
@@ -450,6 +468,15 @@ def main():
         print(f"{hf.name}: {got[:200]!r}")
         if not re.search(case["hostexpect"].encode(), got):
             fails.append(f"{hf.name}: no {case['hostexpect']}")
+    if case.get("guestfile"):   # a file the batch file wrote in the guest
+        subprocess.run([sys.executable, str(VM / "fatclean.py"), str(raw), str(OFF)], capture_output=True)
+        got = subprocess.run(["mtype", "-i", f"{raw}@@{OFF}", case["guestfile"]], capture_output=True).stdout
+        (work / "guestfile.txt").write_bytes(got)
+        print(f"{case['guestfile']}: {len(got)} bytes, in {work / 'guestfile.txt'}")
+        if not re.search(case["guestexpect"].encode(), got):
+            fails.append(f"{case['guestfile']}: no {case['guestexpect']}")
+        if case.get("guestforbid") and re.search(case["guestforbid"].encode(), got):
+            fails.append(f"{case['guestfile']}: {case['guestforbid']}")
     if case.get("ping"):
         subprocess.run([sys.executable, str(VM / "fatclean.py"), str(raw), str(OFF)], capture_output=True)
         out = subprocess.run(["mtype", "-i", f"{raw}@@{OFF}", "::/PING.TXT"], capture_output=True).stdout

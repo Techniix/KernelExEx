@@ -135,8 +135,14 @@ From Dell's setup guide and reviews (to confirm with kexinfo on the machine):
   /ahci (only CC_0106 disk controllers). tests/storage/ahciboot.py: Windows started from
   an AHCI disk with the controller at problem 28 -> /reinstall /ahci -> kexahci installs
   and runs the boot disk (PASS, QEMU 2026-12-01).
-- Direct3D 8/9: Wine9x component (setup option, off by default; the user installs the
-  DirectX 9 runtime first). Next: shared WDM USB helpers while porting usb-wdm-free;
+- Direct3D 8/9: Wine9x component (setup option, off by default; KnownDLLs, so DirectX
+  can come before or after; build 40).
+- usb-wdm-free from source: toolchain/wdm/build_usbwdm.py builds rtl815x, ax179f,
+  ax772f, sr9700f, usbprn, absptr, xpad98 with our toolchain, imports identical to the
+  released MSVC builds; absptr from source passes in QEMU (bench absptr). Still shipped:
+  their binaries (switch per driver once each has a bench case). Not yet from source:
+  usbcom (+VxD), uvc98, uac1/uac2, usbmidi (C++/KS), libusb0, cdcnet, usbmtp, usbflop.
+  xpad98 also speaks Xbox One (GIP) and original Xbox: candidates for kexpad. Next: shared WDM USB helpers while porting usb-wdm-free;
   Wine's DirectDraw only if WINVBE's DDraw/D3D7 falls short.
 - The settled base image now runs kexidle (Run key): QEMU idles at the desktop, so
   tests running side by side slow each other less; hda bench still passes.

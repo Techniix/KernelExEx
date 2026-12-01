@@ -48,7 +48,7 @@ def cflags(sdk: Path, extra=()):
 
 # drivers written for MSVC and the 98 DDK (cl /Gz: __stdcall unless declared
 # otherwise): build their sources with these flags, plus msvc_runtime()
-MSVC_COMPAT = ["-mrtd"]
+MSVC_COMPAT = ["-mrtd", "-fms-extensions", "-fasm-blocks", "-w", "-DBINARY_COMPATIBLE=1"]   # -w: their code, their warnings
 
 
 def msvc_runtime():
@@ -88,7 +88,13 @@ def make_import_libs(objs, out: Path, local_exports=(), extra_tables=None):
     """One import library per module, from the __imp_ symbols the objects use.
     Names keep their exact export spelling (see implib_exact.py)."""
     nm = run(["llvm-nm", "-u", *objs])
-    wanted = sorted(set(re.findall(r"__imp_(\S+)", nm)))
+    wanted = set(re.findall(r"__imp_(\S+)", nm))
+    # sources written for MSVC call imports without __declspec(dllimport) (through
+    # the import library's thunk): those are undefined plain names
+    defined = set(re.findall(r" [TDBRC] (\S+)", run(["llvm-nm", "--defined-only", *objs])))
+    plain_refs = {n for n in re.findall(r"^\s+U (\S+)", nm, re.M)
+                  if not n.startswith("__imp_") and n not in defined}
+    wanted = sorted(wanted | plain_refs)
     t = tables(extra_tables)
     per = {}
     missing = []

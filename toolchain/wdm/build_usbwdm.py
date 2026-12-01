@@ -1,0 +1,81 @@
+#!/usr/bin/env python3
+"""Build usb-wdm-free's Windows 98 SE drivers from source with our toolchain.
+
+usb-wdm-free (Yeo Kheng Meng, https://github.com/yeokm1/usb-wdm-free,
+GPL-2.0-or-later) is written for MSVC 6.0 and the Windows 2000/98 DDKs. Its
+sources build here unchanged with wdm.MSVC_COMPAT (__stdcall by default, MS
+inline assembly, BINARY_COMPATIBLE NDIS) and wdm.msvc_runtime(). The module
+lists and defines are those of each package's build.cmd (98 SE profile).
+
+Building from source lets us fix and extend these drivers like our own.
+Each build's imports are compared with the project's released binary of the
+same commit (toolchain/fetch_usbwdm.py): a difference is printed, since it
+usually means a header of ours differs from Microsoft's DDK for Windows 98.
+
+usage: build_usbwdm.py [--src DIR] [--out DIR] [--sdk DIR] [--only NAME ...]
+"""
+import argparse
+import subprocess
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import wdm  # noqa: E402
+
+NDIS5 = ["-DNDIS_MINIPORT_DRIVER=1", "-DNDIS50_MINIPORT=1", "-DNDIS_WDM=1"]
+
+# name: (package directory, modules, defines, released binary)
+DRIVERS = {
+    "rtl815x": ("net/rtl815x", "netcore netusb netchip rtlchip", NDIS5, "net/rtl815x/w98se-me/RTL815X.SYS"),
+    "ax179f": ("net/ax88179", "netcore netusb netchip axchip axframe", NDIS5, "net/ax88179/w98se-me/AX179F.SYS"),
+    "ax772f": ("net/ax88772", "netcore netusb netchip ax7chip", NDIS5 + ["-DNET_CHIP_STATE=2048"], "net/ax88772/w98se-me/AX772F.SYS"),
+    "sr9700f": ("net/sr9700", "netcore netusb netchip srchip", NDIS5, "net/sr9700/w98se-me/SR9700F.SYS"),
+    "usbprn": ("print/usbprn", "usbprn prncore", [], "print/usbprn/w98se/USBPRN.SYS"),
+    "absptr": ("hid/absptr", "absptr usbio apcore", [], "hid/absptr/w98se-me/absptr.sys"),
+    "xpad98": ("hid/xpad98", "xpad98 usbio xusb gip devtab xpcfg report", [], "hid/xpad98/w98se-me/xpad98.sys"),
+}
+
+
+def imports(sysf):
+    out = subprocess.run(["i686-w64-mingw32-objdump", "-p", str(sysf)], capture_output=True, text=True).stdout
+    names, dll = set(), None
+    for line in out.splitlines():
+        if "DLL Name:" in line:
+            dll = line.split()[-1].upper()
+        elif dll and line.startswith("\t") and len(line.split()) == 3 and line.split()[1].isdigit():
+            names.add(f"{dll}!{line.split()[2]}")
+    return names
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--src", default=str(wdm.ROOT.parent / "build" / "usbwdm.src"),
+                    help="usb-wdm-free checkout (toolchain/fetch_usbwdm.py)")
+    ap.add_argument("--out", default=str(wdm.ROOT.parent / "build" / "usbwdm-src"))
+    ap.add_argument("--sdk", default=str(wdm.ROOT.parent / "build" / "sdk"))
+    ap.add_argument("--only", nargs="*")
+    a = ap.parse_args()
+    src, out, sdk = Path(a.src), Path(a.out), Path(a.sdk)
+    out.mkdir(parents=True, exist_ok=True)
+    differ = 0
+    for name, (pkg, mods, defs, rel) in DRIVERS.items():
+        if a.only and name not in a.only:
+            continue
+        d = src / "src" / pkg
+        dout = out / name
+        dout.mkdir(exist_ok=True)
+        objs = wdm.compile([d / f"{m}.c" for m in mods.split()], dout, sdk,
+                           wdm.MSVC_COMPAT + ["-DDBG=0", "-I", str(d)] + defs)
+        objs += wdm.compile(wdm.msvc_runtime(), dout, sdk)
+        sysf = wdm.link(name, objs, dout)
+        (out / f"{name}.sys").write_bytes(sysf.read_bytes())
+        ours, theirs = imports(out / f"{name}.sys"), imports(src / "free" / rel)
+        note = "imports as released" if ours == theirs else \
+            f"imports differ: only ours {sorted(ours - theirs)}, only theirs {sorted(theirs - ours)}"
+        differ += ours != theirs
+        print(f"{out / name}.sys: {(out / f'{name}.sys').stat().st_size} bytes, {note}")
+    sys.exit(1 if differ else 0)
+
+
+if __name__ == "__main__":
+    main()
