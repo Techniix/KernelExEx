@@ -742,15 +742,19 @@ static void diag(void)
 		/* SpeedStep, as KEXIDLE.VXD sees it (kexidle.exe's governor uses it) */
 		{
 			HANDLE v = CreateFileA("\\\\.\\KEXIDLE.VXD", 0, 0, NULL, 0, FILE_FLAG_DELETE_ON_CLOSE, NULL);
-			struct { DWORD supported, min_ratio, max_ratio, cur_ratio, bus_mhz; } ps;
+			struct { DWORD supported, min_ratio, max_ratio, cur_ratio, bus_mhz, turbo, temp_c; } ps;
 			DWORD got;
 			if (v == INVALID_HANDLE_VALUE)
 				put("SpeedStep: KEXIDLE.VXD not loaded\r\n");
 			else
 			{
 				if (DeviceIoControl(v, 0x4B490002u, NULL, 0, &ps, sizeof(ps), &got, NULL) && ps.supported)
-					pf("SpeedStep: %lu-%lu MHz, now %lu MHz\r\n", ps.min_ratio * ps.bus_mhz,
-					   ps.max_ratio * ps.bus_mhz, ps.cur_ratio * ps.bus_mhz);
+				{
+					pf("SpeedStep: %lu-%lu MHz%s, now %lu MHz\r\n", ps.min_ratio * ps.bus_mhz,
+					   ps.max_ratio * ps.bus_mhz, ps.turbo ? " (and Turbo Boost)" : "", ps.cur_ratio * ps.bus_mhz);
+					if (ps.temp_c)
+						pf("CPU temperature: %lu C\r\n", ps.temp_c);
+				}
 				else
 					put("SpeedStep: not available (processor, BIOS setting, or a virtual machine)\r\n");
 				CloseHandle(v);

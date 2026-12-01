@@ -29,10 +29,12 @@ typedef unsigned char kx_u8;
 struct kexidle_pstate
 {
 	kx_u32 supported, min_ratio, max_ratio, cur_ratio, bus_mhz;
+	kx_u32 turbo;      /* Turbo Boost available: asking for max_ratio + 1 engages it */
+	kx_u32 temp_c;     /* core temperature, degrees C (0: not known) */
 };
 
 static struct kexidle_pstate ps;
-static int ps_checked;
+static int ps_checked, dts;   /* dts: digital thermal sensor (CPUID.6 EAX bit 0) */
 
 static void cpuid(kx_u32 leaf, kx_u32 *a, kx_u32 *b, kx_u32 *c, kx_u32 *d)
 {
@@ -87,6 +89,11 @@ static void ps_probe(void)
 			return;   /* the BIOS switched it off and locked it */
 		wrmsr(0x1A0, lo | (1u << 16), hi);
 	}
+	/* Turbo Boost: CPUID.6 EAX bit 1, and not disabled in IA32_MISC_ENABLE (bit 38) */
+	cpuid(6, &a, &b, &c, &d);
+	rdmsr(0x1A0, &lo, &hi);
+	ps.turbo = (a & 2) && !(hi & (1u << 6));
+	dts = a & 1;
 	ps.bus_mhz = model == 0x1A || model == 0x1E || model == 0x1F || model == 0x2E || model == 0x25 ||
 	                     model == 0x2C || model == 0x2F
 	                 ? 133
@@ -115,8 +122,20 @@ static kx_u32 ioctl(DIOCPARAMS *p)
 		ps_probe();
 		if (ps.supported)
 		{
+			kx_u32 tj;
 			rdmsr(0x198, &lo, &hi);   /* IA32_PERF_STATUS: current ratio 15:8 */
 			ps.cur_ratio = (lo >> 8) & 0xFF;
+			/* IA32_THERM_STATUS: degrees below TjMax (22:16) when valid (31); TjMax from
+			 * MSR_TEMPERATURE_TARGET 23:16 (Nehalem on) */
+			ps.temp_c = 0;
+			if (dts)
+			{
+				rdmsr(0x1A2, &lo, &hi);
+				tj = (lo >> 16) & 0xFF;
+				rdmsr(0x19C, &lo, &hi);
+				if ((lo & 0x80000000u) && tj)
+					ps.temp_c = tj - ((lo >> 16) & 0x7F);
+			}
 		}
 		if (!p->lpvOutBuffer || p->cbOutBuffer < sizeof(ps))
 			return 122;   /* ERROR_INSUFFICIENT_BUFFER */
@@ -134,8 +153,8 @@ static kx_u32 ioctl(DIOCPARAMS *p)
 		r = *(kx_u32 *) p->lpvInBuffer;
 		if (r < ps.min_ratio)
 			r = ps.min_ratio;
-		if (r > ps.max_ratio)
-			r = ps.max_ratio;
+		if (r > ps.max_ratio + (ps.turbo ? 1 : 0))
+			r = ps.max_ratio + (ps.turbo ? 1 : 0);   /* above the maximum: Turbo Boost */
 		rdmsr(0x199, &lo, &hi);   /* IA32_PERF_CTL: target ratio 15:8 */
 		wrmsr(0x199, (lo & ~0xFF00u) | (r << 8), hi);
 		return 0;

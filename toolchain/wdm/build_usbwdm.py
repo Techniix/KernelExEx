@@ -33,6 +33,8 @@ DRIVERS = {
     "usbprn": ("print/usbprn", "usbprn prncore", [], "print/usbprn/w98se/USBPRN.SYS"),
     "absptr": ("hid/absptr", "absptr usbio apcore", [], "hid/absptr/w98se-me/absptr.sys"),
     "xpad98": ("hid/xpad98", "xpad98 usbio xusb gip devtab xpcfg report", [], "hid/xpad98/w98se-me/xpad98.sys"),
+    "cdcnet": ("net/cdcnet", "cdcnet cdcusb cdcdesc cdcncm cdcrndis", NDIS5 + ["-DCDC_WITH_RNDIS=1"],
+               "net/cdcnet/w98se-me/CDCNET.SYS"),
     # the port VxD (USBCOMV.VXD, VCOMM) stays usb-wdm-free's build: it needs the 98 DDK's VxD headers
     "usbcom": ("serial/usbcom", "usbcom ucio acmcore chipcore ftdibaud", [], "serial/usbcom/w98se-me/USBCOM.SYS"),
 }

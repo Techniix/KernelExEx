@@ -10,8 +10,8 @@
  *
  *  Governor: every 250 ms the share of time the idle thread spent halted (TSC, which
  *  runs at a constant rate on every processor KEXIDLE.VXD drives) gives the load.
- *  Above 60% busy: straight to the highest ratio (a game or a compile gets the whole
- *  CPU at once); below 20% busy for 1 s: one step down at a time; in between: the
+ *  Above 60% busy: straight to the highest ratio, with Turbo Boost where the processor
+ *  has it (a game or a compile gets the whole CPU at once); below 20% busy for 1 s: one step down at a time; in between: the
  *  ratio that would make the load about 50%.
  */
 #include <windows.h>
@@ -22,7 +22,7 @@
 
 struct kexidle_pstate
 {
-	DWORD supported, min_ratio, max_ratio, cur_ratio, bus_mhz;
+	DWORD supported, min_ratio, max_ratio, cur_ratio, bus_mhz, turbo, temp_c;
 };
 
 static volatile LONG stop;
@@ -56,6 +56,7 @@ static void set_ratio(HANDLE dev, DWORD r)
 
 static void governor(HANDLE dev, HANDLE ev, const struct kexidle_pstate *ps)
 {
+	DWORD top = ps->max_ratio + (ps->turbo ? 1 : 0);   /* one above the maximum: Turbo Boost */
 	DWORD ratio = ps->max_ratio, calm = 0;
 	unsigned long long t0 = tsc(), h0 = halted_tsc;
 	set_ratio(dev, ratio);
@@ -68,7 +69,7 @@ static void governor(HANDLE dev, HANDLE ev, const struct kexidle_pstate *ps)
 		h0 = h1;
 		if (busy > 60)
 		{
-			want = ps->max_ratio;
+			want = top;
 			calm = 0;
 		}
 		else if (busy < 20)
@@ -87,7 +88,7 @@ static void governor(HANDLE dev, HANDLE ev, const struct kexidle_pstate *ps)
 			if (want < ps->min_ratio)
 				want = ps->min_ratio;
 			if (want > ps->max_ratio)
-				want = ps->max_ratio;
+				want = ps->max_ratio;   /* turbo only for real load */
 			calm = 0;
 		}
 		if (want != ratio)
