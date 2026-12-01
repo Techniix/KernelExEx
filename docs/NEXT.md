@@ -137,6 +137,11 @@ From Dell's setup guide and reviews (to confirm with kexinfo on the machine):
   and runs the boot disk (PASS, QEMU 2026-12-01).
 - Direct3D 8/9: Wine9x component (setup option, off by default; KnownDLLs, so DirectX
   can come before or after; build 40).
+- Open: tests/vm/usbnet.py (cdcnet, urndis on QEMU usb-net) gets the agent back after
+  restarts and power cycles, but the network-class install of the USB adapter ends at
+  problem 1 (blind Enter through the New Hardware wizard does not finish it; it also
+  needs Windows' network components from the CD). Next: drive that wizard by its
+  screens (or preinstall the Net class entries), then compare cdcnet with kexrndis.
 - 2026-12-01 (later): kexguest VM agent + tests/vm/guestvm.py (use it for tests, see
   CLAUDE.md); Velocity9x (GPL-3.0, release zip) as an optional accelerated display for
   Intel GMA/HD incl. the E6510 (untestable here: QEMU has no Intel GPU engines); its

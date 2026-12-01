@@ -110,7 +110,7 @@ class GuestVM:
             if self.q.poll() is not None:
                 raise RuntimeError("QEMU stopped")
             self.vm.cmd(f"screendump {self.work}/bt.ppm")
-            if subprocess.run([sys.executable, str(VMDIR / "ismenu.py")], capture_output=True).returncode == 0:
+            if subprocess.run([sys.executable, str(VMDIR / "ismenu.py"), f"{self.work}/bt.ppm"], capture_output=True).returncode == 0:
                 self.vm.key("1", 0.5)
                 self.vm.key("ret", 1)
             elif time.time() - t0 > 120 and self.hung_at_start():

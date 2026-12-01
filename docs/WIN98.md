@@ -230,6 +230,9 @@ Rules and procedures are in `CLAUDE.md`; this file is facts.
   run programs (exit codes of Win32 programs; through COMMAND.COM 98 reports 0), the
   clipboard both ways, Send To > Host, restart. tests/vm/guesttest.py: PASS 2026-12-01.
   QEMU's TCG CPUs set CPUID's hypervisor bit (kexguest's "in a VM" test holds).
+  GuestVM handles the start-up menu (vm/ismenu.py takes the screenshot path) and power
+  cycles out of the first-start hang. Through the agent, "C:\KEXINFO.EXE /q" then get
+  C:\KEXINFO.TXT gives every device's problem code in seconds: the quickest look inside.
 - tests/display/ilk-vga.patch: QEMU device imitating Ironlake + LVDS panel.
 - tests/display/vesatest.py --winvbe with D3DTEST=1: WINVBE + Wine9x + d3dtest.exe from the
   Run key; the result is C:\D3D9.TXT (read back render-target pixels).
