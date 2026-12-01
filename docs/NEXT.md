@@ -137,3 +137,9 @@ From Dell's setup guide and reviews (to confirm with kexinfo on the machine):
   and runs the boot disk (PASS, QEMU 2026-12-01).
 - Open question for the user: newer OpenGL/D3D8-9 via mesa9x/wine9x
   (needs the DirectX 9 runtime from Microsoft, which we cannot ship).
+- The settled base image now runs kexidle (Run key): QEMU idles at the desktop, so
+  tests running side by side slow each other less; hda bench still passes.
+- usb-wdm-free (GPL-2.0-or-later USB class drivers: serial, printers, USB Ethernet,
+  webcams, audio) builds only with MSVC 6 + Microsoft DDKs: port to our toolchain or ship
+  its committed binaries as a separate component (ask the user). Its audio/webcam
+  drivers need isochronous transfers, which kexehci does not do yet.
