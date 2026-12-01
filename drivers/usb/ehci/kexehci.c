@@ -425,7 +425,8 @@ typedef struct HC
 	LIST_ENTRY async_list;
 	LIST_ENTRY anchor_list[64];
 	int phase_rr[6];
-	ULONG frame_hi;
+	volatile LONG lastfr;   /* frame counter, extended past FRINDEX's 11 bits (frame_number) */
+	ULONG iso_lead;         /* frames ahead an iso transfer starts (scheduling threshold) */
 	/* state */
 	KSPIN_LOCK lock;
 	LIST_ENTRY eps;
@@ -554,9 +555,27 @@ static void bios_handoff(HC *hc)
 				logf("kexehci: BIOS did not let go in 1 s, taking it\n");
 				cfg_w(hc, eecp + 2, 0, 1);
 			}
-			/* no more SMIs from the controller; clear the SMI events */
-			cfg_w(hc, eecp + 4, 0xe0000000u, 4);
+			/* no more SMIs from the controller (and clear its SMI events), except the one on
+			 * an ownership change if the BIOS asked for it: that is how it learns that we
+			 * gave the controller back (bios_release) */
+			cfg_w(hc, eecp + 4, (cfg_r32(hc, eecp + 4) & 0x2000u) | 0xe0000000u, 4);
 		}
+		eecp = (cap >> 8) & 0xff;
+	}
+}
+
+/* give the controller back to the BIOS (OS Owned cleared): its legacy USB keyboard support
+ * works again in DOS after Windows (Restart in MS-DOS mode, shutdown to DOS). ages2001's
+ * WINUSB does this too; written from EHCI 1.0 section 5.1. */
+static void bios_release(HC *hc)
+{
+	ULONG eecp = (hc->hcc >> 8) & 0xff;
+	int guard = 0;
+	while (eecp >= 0x40 && guard++ < 16)
+	{
+		ULONG cap = cfg_r32(hc, eecp);
+		if ((cap & 0xff) == 1)
+			cfg_w(hc, eecp + 3, 0, 1);
 		eecp = (cap >> 8) & 0xff;
 	}
 }
@@ -1062,6 +1081,7 @@ static void complete_list(LIST_ENTRY *done)
 	}
 }
 
+static ULONG frame_number(HC *hc);
 static void iso_scan_all(HC *hc, LIST_ENTRY *done);
 static void iso_drain(HC *hc, EP *ep, USBD_STATUS why);
 static int iso_cancel_irp(HC *hc, PIRP irp, LIST_ENTRY *done);
@@ -1076,7 +1096,7 @@ static VOID NTAPI hc_dpc(PKDPC dpc, PVOID ctx, PVOID a1, PVOID a2)
 	(void) a2;
 	InitializeListHead(&done);
 	if (sts & STS_FLR)
-		hc->frame_hi++;
+		(void) frame_number(hc);   /* at least every 1024 frames: the counter never misses a wrap */
 	if (sts & (STS_USBINT | STS_ERRINT | STS_FLR))
 	{
 		KeAcquireSpinLockAtDpcLevel(&hc->lock);
@@ -2378,10 +2398,18 @@ static NTSTATUS submit_urb(HC *hc, DEV *d, PIRP irp, PURB urb, EP *ep, int contr
 	return STATUS_PENDING;
 }
 
+/* the frame number, extended past FRINDEX's 11 frame bits: it only moves forward, whatever
+ * order callers (thread, DPC, dispatch routines) read it in */
 static ULONG frame_number(HC *hc)
 {
-	ULONG f = (op_r(hc, OP_FRINDEX) >> 3) & 0x3ff;
-	return (hc->frame_hi << 10) | f;
+	for (;;)
+	{
+		LONG last = hc->lastfr;
+		ULONG f = (op_r(hc, OP_FRINDEX) >> 3) & 0x7ff;
+		ULONG d = (f - ((ULONG) last & 0x7ff)) & 0x7ff;
+		if (d == 0 || InterlockedCompareExchange(&hc->lastfr, (LONG) ((ULONG) last + d), last) == last)
+			return (ULONG) last + d;
+	}
 }
 
 #include "ehci_iso.c"
@@ -3137,6 +3165,7 @@ static void hc_halt(HC *hc)
 		KeStallExecutionProcessor(1000);
 	/* every port back to the USB 1.1 controllers, for the BIOS and DOS */
 	op_w(hc, OP_CONFIGFLAG, 0);
+	bios_release(hc);
 }
 
 static NTSTATUS hc_start(HC *hc, PCM_RESOURCE_LIST raw, PCM_RESOURCE_LIST tr)

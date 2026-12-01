@@ -9,11 +9,18 @@
  *  of the frame's list (before the interrupt anchors). An iTD is taken out
  *  only once its frame has passed, so the controller never reads a changed
  *  one. Iso transfers live on ep->iso, not ep->xfers: the QH machinery
- *  (scrubs, ep_cleanup) never sees them. Full/low-speed iso behind a
- *  transaction translator (siTDs) is not done yet.
+ *  (scrubs, ep_cleanup) never sees them.
+ *
+ *  Full-speed devices behind a hub's transaction translator (on Intel's 5
+ *  series and later every port: the rate-matching hub) get one siTD per
+ *  packet: IN with a start split in microframe 0 and complete splits in 2-7,
+ *  OUT with one start split per 188 bytes (EHCI 4.12.3). The design follows
+ *  the EHCI specification; ages2001's WINUSB (GPL-3.0) showed the same
+ *  layout works on this hardware, its code was not used.
  */
 
 #define ITD(hc, i) (&(hc)->itds[i])
+#define SITD(hc, i) ((SITDHW *) &(hc)->itds[i])
 #define ITDPA(hc, i) ((hc)->itd_pa + (ULONG) (i) * sizeof(ITDHW))
 
 static void itd_free(HC *hc, int t)
@@ -51,6 +58,10 @@ static int iso_init(HC *hc)
 		itd_free(hc, i);
 	for (i = 0; i < 1024; i++)
 		hc->fhead[i] = -1;
+	hc->lastfr = 0;   /* the controller was reset: FRINDEX starts again */
+	/* HCCPARAMS' isochronous scheduling threshold: bit 7 set, the controller holds a
+	 * whole frame; else 0-7 microframes. One frame more for the frame running now. */
+	hc->iso_lead = 2 + ((hc->hcc & 0x80) ? 1 : (((hc->hcc >> 4) & 7) + 7) / 8);
 	return 1;
 }
 
@@ -60,7 +71,7 @@ static void itd_link(HC *hc, int t)
 	int f = (int) (hc->itdsw[t].frame & 1023);
 	ITD(hc, t)->next = hc->flist[f];
 	WMB();
-	hc->flist[f] = ITDPA(hc, t);   /* type 00: iTD */
+	hc->flist[f] = ITDPA(hc, t) | (hc->itdsw[t].sitd ? 4u : 0u);   /* type 00 iTD, 10 siTD */
 	hc->itdsw[t].fnext = hc->fhead[f];
 	hc->fhead[f] = (short) t;
 	hc->itdsw[t].linked = 1;
@@ -114,9 +125,12 @@ static void iso_scan(HC *hc, EP *ep, LIST_ENTRY *done)
 		for (t = x->first; t >= 0; t = hc->itdsw[t].next)
 		{
 			int k, active = 0;
-			for (k = 0; k < 8; k++)
-				if (hc->itdsw[t].pkt[k] >= 0 && (ITD(hc, t)->tr[k] & ITD_ACTIVE))
-					active = 1;
+			if (hc->itdsw[t].sitd)
+				active = (SITD(hc, t)->state & SITD_ACTIVE) != 0;
+			else
+				for (k = 0; k < 8; k++)
+					if (hc->itdsw[t].pkt[k] >= 0 && (ITD(hc, t)->tr[k] & ITD_ACTIVE))
+						active = 1;
 			if (x->cancel ? frame_busy(hc, hc->itdsw[t].frame) : (active && !frame_passed(hc, hc->itdsw[t].frame)))
 			{
 				ready = 0;
@@ -134,6 +148,27 @@ static void iso_scan(HC *hc, EP *ep, LIST_ENTRY *done)
 		{
 			int k, n = hc->itdsw[t].next;
 			itd_unlink(hc, t);
+			if (hc->itdsw[t].sitd)
+			{
+				int p = hc->itdsw[t].pkt[0];
+				ULONG st = SITD(hc, t)->state;
+				ULONG got = hc->itdsw[t].req - ((st >> 16) & 0x3ff);
+				USBD_STATUS us = x->cancel || (st & SITD_ACTIVE) ? USBD_STATUS_ISO_NOT_ACCESSED_BY_HW
+				                 : (st & 0x20)                      ? USBD_STATUS_DATA_BUFFER_ERROR
+				                 : (st & 0x10)                      ? USBD_STATUS_BABBLE_DETECTED
+				                 : (st & 0x4c)                      ? USBD_STATUS_XACT_ERROR
+				                                                    : USBD_STATUS_SUCCESS;
+				it->IsoPacket[p].Status = us;
+				if (x->in)
+					it->IsoPacket[p].Length = us == USBD_STATUS_SUCCESS ? got : 0;
+				if (us != USBD_STATUS_SUCCESS)
+					it->ErrorCount++;
+				else if (x->in)
+					x->actual += got;
+				itd_free(hc, t);
+				t = n;
+				continue;
+			}
 			for (k = 0; k < 8; k++)
 			{
 				int p = hc->itdsw[t].pkt[k];
@@ -197,8 +232,11 @@ static void iso_cancel_xfer(HC *hc, XFER *x, USBD_STATUS why)
 		x->cstatus = why;
 	}
 	for (t = x->first; t >= 0; t = hc->itdsw[t].next)
-		for (k = 0; k < 8; k++)
-			ITD(hc, t)->tr[k] &= ~ITD_ACTIVE;
+		if (hc->itdsw[t].sitd)
+			SITD(hc, t)->state &= ~SITD_ACTIVE;
+		else
+			for (k = 0; k < 8; k++)
+				ITD(hc, t)->tr[k] &= ~ITD_ACTIVE;
 }
 
 /* the cancel routine's part: returns 1 if the IRP was an iso transfer of ours */
@@ -262,14 +300,17 @@ static NTSTATUS iso_submit(HC *hc, DEV *d, PIRP irp, PURB urb, EP *ep)
 	XFER *x;
 	KIRQL old;
 	int prev = -1;
-	if (d->speed != SPEED_HIGH)
-		return fail_urb(irp, urb, USBD_STATUS_NOT_SUPPORTED);   /* full speed behind a TT: siTDs, not yet */
+	int fs = d->speed != SPEED_HIGH;   /* full speed: behind a TT (root ports go to the companions) */
+	if (fs && !d->tt_hub)
+		return fail_urb(irp, urb, USBD_STATUS_NOT_SUPPORTED);
 	if (!n || n > 1024 || !it->TransferBufferLength)
 	{
 		logf("kexehci: iso refused: %u packets, %u bytes\n", n, it->TransferBufferLength);
 		return fail_urb(irp, urb, USBD_STATUS_INVALID_PARAMETER);
 	}
 	per = ep->interval >= 1 && ep->interval <= 16 ? 1u << (ep->interval - 1) : 1;
+	if (fs)
+		per *= 8;   /* full speed: bInterval counts frames */
 	ppf = per >= 8 ? 1 : 8 / per;
 	fstep = per >= 8 ? per / 8 : 1;
 	nframes = (n + ppf - 1) / ppf;
@@ -309,11 +350,13 @@ static NTSTATUS iso_submit(HC *hc, DEV *d, PIRP irp, PURB urb, EP *ep)
 	KeAcquireSpinLock(&hc->lock, &old);
 	now = frame_number(hc);
 	if (it->TransferFlags & USBD_START_ISO_TRANSFER_ASAP)
-		start = ep->iso_valid && (LONG) (ep->iso_next - now) >= 2 && (LONG) (ep->iso_next - now) < 256 ? ep->iso_next
-		                                                                                           : now + 3;
+		start = ep->iso_valid && (LONG) (ep->iso_next - now) >= (LONG) hc->iso_lead &&
+		                (LONG) (ep->iso_next - now) < 256
+		            ? ep->iso_next
+		            : now + hc->iso_lead;
 	else
-		start = it->StartFrame;
-	if ((LONG) (start - now) < 2 || (LONG) (start - now) > 1000 - (LONG) (nframes * fstep) ||
+		start = it->StartFrame;   /* too close: its first packets are reported not accessed */
+	if ((LONG) (start - now) < 1 || (LONG) (start - now) > 1000 - (LONG) (nframes * fstep) ||
 	    hc->itd_nfree < (int) nframes)
 	{
 		USBD_STATUS us = hc->itd_nfree < (int) nframes ? USBD_STATUS_INSUFFICIENT_RESOURCES : USBD_STATUS_BAD_START_FRAME;
@@ -328,10 +371,57 @@ static NTSTATUS iso_submit(HC *hc, DEV *d, PIRP irp, PURB urb, EP *ep)
 	for (k = 0, i = 0; k < nframes; k++)
 	{
 		int t = itd_alloc(hc), j;
+		if (fs)
+		{
+			SITDHW *h = SITD(hc, t);
+			ITDSW *sw = &hc->itdsw[t];
+			ULONG off = it->IsoPacket[i].Offset;
+			ULONG end = i + 1 < n ? it->IsoPacket[i + 1].Offset : x->len;
+			ULONG len = end > off ? end - off : 0;
+			memset((void *) h, 0, sizeof(*h));
+			if (len > 1023)
+				len = 1023;
+			sw->sitd = 1;
+			sw->req = (USHORT) len;
+			sw->frame = start + k * fstep;
+			for (j = 0; j < 8; j++)
+				sw->pkt[j] = -1;
+			sw->pkt[0] = (short) i;
+			h->caps = (x->in ? 0x80000000u : 0) | ((ULONG) d->tt_port << 24) | ((ULONG) d->tt_hub << 16) |
+			          ((ULONG) (ep->ea & 0x0f) << 8) | (ULONG) d->addr;
+			h->bp0 = buf_pa(x, off);
+			h->bp1 = buf_pa(x, len ? off + len - 1 : off) & ~0xfffu;
+			if (x->in)
+				h->sched = 0x01 | (0xfcu << 8);   /* start split in microframe 0, complete splits 2-7 */
+			else
+			{
+				ULONG nss = (len + 187) / 188;
+				if (!nss)
+					nss = 1;
+				if (nss > 6)
+					nss = 6;
+				h->sched = (1u << nss) - 1;   /* one start split per 188 bytes */
+				h->bp1 |= (nss > 1 ? 1u << 3 : 0) | nss;   /* TP: all, or begin; T-count */
+			}
+			h->back = LP_T;
+			it->IsoPacket[i].Status = USBD_STATUS_NOT_ACCESSED;
+			if (x->in)
+				it->IsoPacket[i].Length = 0;
+			h->state = (len << 16) | SITD_ACTIVE | (i + 1 == n ? 0x80000000u : 0);
+			i++;
+			if (prev < 0)
+				x->first = t;
+			else
+				hc->itdsw[prev].next = t;
+			prev = t;
+			itd_link(hc, t);
+			continue;
+		}
 		ITDHW *h = ITD(hc, t);
 		ITDSW *sw = &hc->itdsw[t];
 		ULONG vp0 = (x->bo + it->IsoPacket[i].Offset) >> 12;
 		memset((void *) h, 0, sizeof(*h));
+		sw->sitd = 0;
 		sw->frame = start + k * fstep;
 		for (j = 0; j < 8; j++)
 			sw->pkt[j] = -1;

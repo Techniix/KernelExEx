@@ -10,9 +10,20 @@ typedef struct
 	ULONG pad[9];
 } ITDHW;   /* 128 bytes */
 
+/* the same 128-byte slot as an siTD: a full-speed packet split by a hub's TT (EHCI 3.4) */
+typedef struct
+{
+	volatile ULONG next, caps, sched, state, bp0, bp1, back, bphi[2];
+	ULONG pad[23];
+} SITDHW;
+#define SITD_ACTIVE 0x80u
+#define SITD_ERRMASK 0x7cu   /* ERR, buffer error, babble, transaction error, missed microframe */
+
 typedef struct
 {
 	int next;        /* free list, or the next iTD of the same transfer */
+	int sitd;        /* this slot is an siTD (pkt[0] its packet, req its length) */
+	USHORT req;
 	int fnext;       /* the next of our iTDs in the same frame list entry */
 	ULONG frame;     /* full frame number */
 	short pkt[8];    /* packet index per microframe, -1 none */

@@ -127,6 +127,14 @@ Rules and procedures are in `CLAUDE.md`; this file is facts.
   10 packets went through iTDs to the device (0 errors).
 - QEMU's usb-audio has no handle_attach: at high speed it answers with no descriptors and
   QEMU crashes (fixed in tests/usb/qemu-usb-audio-hs.patch).
+- Full speed iso behind a TT: one siTD per packet (IN: S-mask uframe 0, C-mask 2-7;
+  OUT: a start split per 188 bytes, TP all/begin, T-count). Not testable in QEMU (its
+  hubs are USB 1.1, no TTs): first run will be on the E6510.
+- Frame numbers: FRINDEX has 11 frame bits; kexehci extends it by tracking wraps
+  (InterlockedCompareExchange, refreshed on every frame list rollover interrupt) so it
+  never runs backwards. ASAP iso starts at now + 2 + the HCCPARAMS scheduling threshold.
+- Shutdown: give the controller back to the BIOS (clear OS Owned in USBLEGSUP) and keep
+  the BIOS's ownership-change SMI enable, or DOS after Windows has no USB keyboard.
 - QEMU's EHCI runs iTDs but skips every siTD ("split transfers are not implemented"), and
   has no high-speed iso device: tests/usb/qemu-usb-audio-hs.patch adds usb-audio
   highspeed=on (bInterval 4: 1 ms) to our QEMU build.
