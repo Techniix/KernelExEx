@@ -7,6 +7,7 @@ Each build links to the `main` commit it was built from. The newest build is at 
 
 | Build | Zip | Source | What's new |
 |---|---|---|---|
+| 41 | [KernelExEx-testbuild41.zip](KernelExEx-testbuild41.zip) | [34564b3](https://github.com/Techniix/KernelExEx/commit/34564b377c8ef11f7d214157f8dd19c1378c783e) | USB 2.0: webcams and USB sound (composite devices, isochronous incl. full speed behind the hub), first try; USB keyboard in DOS after Windows |
 | 40 | [KernelExEx-testbuild40.zip](KernelExEx-testbuild40.zip) | [c8833c0](https://github.com/Techniix/KernelExEx/commit/c8833c03c6271367f8a65b1745424ad253a43c4a) | Direct3D: DirectX can be installed before or after KernelExEx (KnownDLLs, Microsoft's files untouched) |
 | 39 | [KernelExEx-testbuild39.zip](KernelExEx-testbuild39.zip) | [34e137c](https://github.com/Techniix/KernelExEx/commit/34e137ce3f4d52d728fa716a4ff358ce4b34412f) | Direct3D 8 and 9 for games (Wine9x over WINVBE's OpenGL), optional; needs the DirectX 9.0c runtime |
 | 38 | [KernelExEx-1.0.0-testbuild38.zip](KernelExEx-1.0.0-testbuild38.zip) | [f6dac56](https://github.com/Techniix/KernelExEx/commit/f6dac569ffcc5132e9445302e7b71b31073a06a5) | More USB devices: usb-wdm-free class drivers (serial, printers, USB Ethernet, webcams, UAC2/MIDI, absptr, libusb0); usbcom tested in QEMU |
