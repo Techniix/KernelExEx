@@ -7,6 +7,7 @@ Each build links to the `main` commit it was built from. The newest build is at 
 
 | Build | Zip | Source | What's new |
 |---|---|---|---|
+| 43 | [KernelExEx-testbuild43.zip](KernelExEx-testbuild43.zip) | [a427e7f](https://github.com/Techniix/KernelExEx/commit/a427e7ff979a64108e9b33d75b6a2a41cfdbc947) | Velocity9x accelerated Intel graphics option (E6510); Turbo Boost + CPU temperature; VM integration (kexguest) |
 | 42 | [KernelExEx-testbuild42.zip](KernelExEx-testbuild42.zip) | [efa3048](https://github.com/Techniix/KernelExEx/commit/efa3048414c10fb3d4587a9000ef2106dd83a9e0) | SpeedStep governor; kexehci fix for webcams/USB sound (plays in QEMU); Xbox One/Series pads; usbcom/absptr from source |
 | 41 | [KernelExEx-testbuild41.zip](KernelExEx-testbuild41.zip) | [34564b3](https://github.com/Techniix/KernelExEx/commit/34564b377c8ef11f7d214157f8dd19c1378c783e) | USB 2.0: webcams and USB sound (composite devices, isochronous incl. full speed behind the hub), first try; USB keyboard in DOS after Windows |
 | 40 | [KernelExEx-testbuild40.zip](KernelExEx-testbuild40.zip) | [c8833c0](https://github.com/Techniix/KernelExEx/commit/c8833c03c6271367f8a65b1745424ad253a43c4a) | Direct3D: DirectX can be installed before or after KernelExEx (KnownDLLs, Microsoft's files untouched) |
