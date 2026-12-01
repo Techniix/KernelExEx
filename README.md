@@ -7,6 +7,7 @@ Each build links to the `main` commit it was built from. The newest build is at 
 
 | Build | Zip | Source | What's new |
 |---|---|---|---|
+| 36 | [KernelExEx-1.0.0-testbuild36.zip](KernelExEx-1.0.0-testbuild36.zip) | [0a253a2](https://github.com/Techniix/KernelExEx/commit/0a253a22dbc933d64b07e0cd36fb52e6d898a26f) | CPU idle component (HLT when idle); kexbsd on KEDCL (em traffic tested in QEMU); WINVBE Intel LP watermarks off |
 | 35 | [KernelExEx-1.0.0-testbuild35.zip](KernelExEx-1.0.0-testbuild35.zip) | [5e3f6e9](https://github.com/Techniix/KernelExEx/commit/5e3f6e9a958a65a5c3f6b37229e8ebd61e5f99c0) | E6510: HD Audio PCH no-snoop fix and codec GPIO quirks (from WDMHDA); kextouch INT 15h fix (DOS mouse BIOS calls blue-screened); includes WINVBE from build 34 |
 | 34 | [KernelExEx-1.0.0-testbuild34.zip](KernelExEx-1.0.0-testbuild34.zip) | [456bfde](https://github.com/Techniix/KernelExEx/commit/456bfdecb28769fca0c7d759177ee5818da362b1) | Dell Latitude E6510: WINVBE display driver (ages2001) with the Intel HD panel's native resolution; touchpad polling fallback; Ricoh SD fix |
 | 33 | [KernelExEx-1.0.0-testbuild33.zip](KernelExEx-1.0.0-testbuild33.zip) | [ce180c3](https://github.com/Techniix/KernelExEx/commit/ce180c3d420b14b55194bb653367fb3041c20a6a) | Intel graphics groundwork: read-only graphics diagnostics, VESA mode list, VBT and video BIOS dumps in the hardware report; includes builds 29-32 |
