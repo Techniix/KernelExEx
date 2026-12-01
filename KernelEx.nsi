@@ -681,6 +681,7 @@ LangString DESC_KEXNVME ${LANG_ENGLISH} "NVMe SSDs: M.2 NVMe drives and PCIe SSD
 LangString DESC_KEXACPI ${LANG_ENGLISH} "For laptops: shows the battery's charge and time left on the taskbar, warns when it runs low, and can shut down when it is nearly empty or turn the screen off when the lid closes. For laptops whose battery Windows 98 cannot read (most from 2005 on). Not needed on a desktop."
 LangString DESC_KEXTOUCH ${LANG_ENGLISH} "For laptops: ALPS touchpads get tap-to-click, two-finger and edge scrolling; TrackPoints scroll with the middle button; other PS/2 mice get the wheel. Replaces the standard PS/2 mouse driver (uninstalling puts it back). Settings in the Start menu."
 LangString DESC_KEXINFO ${LANG_ENGLISH} "A hardware report (Start menu: Hardware report): every device with its IDs, driver, problems and resources, the firmware, and the KernelExEx driver logs, in C:\KEXINFO.TXT for bug reports."
+LangString DESC_KEXV9X ${LANG_ENGLISH} "Velocity9x by Michael Dale: a display driver for Intel GMA and HD Graphics (including the Dell Latitude E6510's Intel HD) that uses the chip itself for DirectDraw, Direct3D, OpenGL and Glide games, instead of WINVBE's software drawing. Experimental on Intel HD laptops; the panel's own resolution needs its video BIOS to list it. If the screen stays black after the restart: start in Safe Mode (F8) and follow drivers\display\velocity9x\RECOVER.TXT."
 LangString DESC_KEXD3D ${LANG_ENGLISH} "Wine9x by JHRobotics: Direct3D 8 and 9 (games from about 2001 to 2006) drawn through the display driver's OpenGL, e.g. WINVBE's. Most games also need the DirectX 9.0c runtime (from Microsoft). Install DirectX before or after KernelExEx: Microsoft's files are not changed. A program can be sent back to them under HKLM\Software\D9Switcher (e.g. game.exe = system). Software rendering: older and simpler games run best."
 LangString DESC_KEXIDLE ${LANG_ENGLISH} "Lets the processor rest when Windows has nothing to do (Windows 98 keeps it busy otherwise): a cooler, quieter computer and a longer battery life. Runs kexidle.exe at start-up; kexidle /stop ends it."
 LangString DESC_KEXKEYS ${LANG_ENGLISH} "Makes laptop Fn volume/mute keys and USB keyboard media keys work: volume up/down and mute change the master volume; play/stop/next/previous control Winamp."
@@ -958,6 +959,54 @@ Section /o "VESA display driver: WINVBE (any graphics card, DirectDraw, Direct3D
   !insertmacro KexDevicePath "$INSTDIR\drivers\display\winvbe"
   WriteRegStr HKLM "Software\KernelEx\Components" "KexVesa" "1"
   !insertmacro KexInfOther_winvbe
+  Call KexVesaRedetect
+SectionEnd
+
+;Velocity9x by Michael Dale (GPL-3.0, a separate program shipped beside KernelExEx; its
+;release zip, pinned and checked: toolchain/fetch_velocity9x.py): an accelerated display
+;driver for Intel GMA and HD Graphics (the E6510's 8086:0046 among them): DirectDraw,
+;Direct3D, OpenGL and Glide on the chip's own engines. Its INF names the chips exactly,
+;so Windows prefers it to WINVBE's class match for them.
+Section /o "Accelerated display for Intel graphics: Velocity9x (experimental)" SECKEXV9X
+  SetOutPath "$INSTDIR\drivers\display\velocity9x"
+  File "drivers\display\velocity9x\ATI3DCIF.DLL"
+  File "drivers\display\velocity9x\FIRSTBOOT.TXT"
+  File "drivers\display\velocity9x\GLIDE2X.DLL"
+  File "drivers\display\velocity9x\GLIDE3X.DLL"
+  File "drivers\display\velocity9x\INSTALL.TXT"
+  File "drivers\display\velocity9x\MANIFEST.TXT"
+  File "drivers\display\velocity9x\NOTICES.TXT"
+  File "drivers\display\velocity9x\RECOVER.TXT"
+  File "drivers\display\velocity9x\SHA256.TXT"
+  File "drivers\display\velocity9x\SOURCE.TXT"
+  File "drivers\display\velocity9x\V9X16LD.EXE"
+  File "drivers\display\velocity9x\V9X3D.BAT"
+  File "drivers\display\velocity9x\V9XARM.BAT"
+  File "drivers\display\velocity9x\V9XARM5.BAT"
+  File "drivers\display\velocity9x\V9XARM6.BAT"
+  File "drivers\display\velocity9x\V9XCOPY.BAT"
+  File "drivers\display\velocity9x\V9XDDP.EXE"
+  File "drivers\display\velocity9x\V9XDISP.DRV"
+  File "drivers\display\velocity9x\V9XFIX.BAT"
+  File "drivers\display\velocity9x\V9XGDI.EXE"
+  File "drivers\display\velocity9x\V9XGL.DLL"
+  File "drivers\display\velocity9x\V9XHAL.DLL"
+  File "drivers\display\velocity9x\V9XMINI.VXD"
+  File "drivers\display\velocity9x\V9XMSW.EXE"
+  File "drivers\display\velocity9x\V9XPAL.EXE"
+  File "drivers\display\velocity9x\V9XPROBE.VXD"
+  File "drivers\display\velocity9x\V9XPWR.EXE"
+  File "drivers\display\velocity9x\V9XSET.EXE"
+  File "drivers\display\velocity9x\V9XSETP.DLL"
+  File "drivers\display\velocity9x\V9XSTAGE.EXE"
+  File "drivers\display\velocity9x\V9XTRACE.EXE"
+  File "drivers\display\velocity9x\V9XUPD.EXE"
+  File "drivers\display\velocity9x\V9XWND.EXE"
+  File "drivers\display\velocity9x\VELOCITY9X.INF"
+  SetOutPath "$INSTDIR"
+  !insertmacro KexDevicePath "$INSTDIR\drivers\display\velocity9x"
+  WriteRegStr HKLM "Software\KernelEx\Components" "KexV9X" "1"
+  !insertmacro KexInfOther_velocity9x
   Call KexVesaRedetect
 SectionEnd
 
@@ -1789,6 +1838,7 @@ SectionEnd
   !insertmacro MUI_DESCRIPTION_TEXT ${SECKEXKEYS} $(DESC_KEXKEYS)
   !insertmacro MUI_DESCRIPTION_TEXT ${SECKEXIDLE} $(DESC_KEXIDLE)
   !insertmacro MUI_DESCRIPTION_TEXT ${SECKEXD3D} $(DESC_KEXD3D)
+  !insertmacro MUI_DESCRIPTION_TEXT ${SECKEXV9X} $(DESC_KEXV9X)
   !insertmacro MUI_DESCRIPTION_TEXT ${SECKEXMEM} $(DESC_KEXMEM)
   !insertmacro MUI_DESCRIPTION_TEXT ${SECKEXMEMX} $(DESC_KEXMEMX)
   !insertmacro MUI_DESCRIPTION_TEXT ${SECKEXMEMA} $(DESC_KEXMEMA)
@@ -1963,6 +2013,17 @@ Section "Uninstall"
     RMDir "$INSTDIR\drivers\display"
     RMDir "$INSTDIR\drivers"
   un_kexvesa_done:
+  ReadRegStr $0 HKLM "Software\KernelEx\Components" "KexV9X"
+  StrCmp $0 "1" 0 un_kexv9x_done
+    ;the driver files in SYSTEM stay: the card may still use them (RECOVER.TXT goes back)
+    ReadRegStr $0 HKLM "${DEVPATH_KEY}" "DevicePath"
+    ${un.WordReplace} "$0" ";$INSTDIR\drivers\display\velocity9x" "" "+" $1
+    WriteRegStr HKLM "${DEVPATH_KEY}" "DevicePath" $1
+    !insertmacro un.KexInfOther_velocity9x
+    RMDir /r "$INSTDIR\drivers\display\velocity9x"
+    RMDir "$INSTDIR\drivers\display"
+    RMDir "$INSTDIR\drivers"
+  un_kexv9x_done:
   ReadRegStr $0 HKLM "Software\KernelEx\Components" "KexD3D"
   StrCmp $0 "1" 0 un_kexd3d_done
     Push $R0

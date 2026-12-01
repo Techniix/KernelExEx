@@ -154,6 +154,41 @@ LAYOUT = {
     "docs/logo/installer-header.bmp": "docs/logo/installer-header.bmp",
     "KernelEx.nsi": "KernelEx.nsi",
     "UpdateDLL.nsh": "UpdateDLL.nsh",
+    # Velocity9x (Michael Dale, GPL-3.0; toolchain/fetch_velocity9x.py): a separate program
+    "drivers/display/velocity9x/ATI3DCIF.DLL": "velocity9x:ATI3DCIF.DLL",
+    "drivers/display/velocity9x/FIRSTBOOT.TXT": "velocity9x:FIRSTBOOT.TXT",
+    "drivers/display/velocity9x/GLIDE2X.DLL": "velocity9x:GLIDE2X.DLL",
+    "drivers/display/velocity9x/GLIDE3X.DLL": "velocity9x:GLIDE3X.DLL",
+    "drivers/display/velocity9x/INSTALL.TXT": "velocity9x:INSTALL.TXT",
+    "drivers/display/velocity9x/MANIFEST.TXT": "velocity9x:MANIFEST.TXT",
+    "drivers/display/velocity9x/NOTICES.TXT": "velocity9x:NOTICES.TXT",
+    "drivers/display/velocity9x/RECOVER.TXT": "velocity9x:RECOVER.TXT",
+    "drivers/display/velocity9x/SHA256.TXT": "velocity9x:SHA256.TXT",
+    "drivers/display/velocity9x/SOURCE.TXT": "velocity9x:SOURCE.TXT",
+    "drivers/display/velocity9x/V9X16LD.EXE": "velocity9x:V9X16LD.EXE",
+    "drivers/display/velocity9x/V9X3D.BAT": "velocity9x:V9X3D.BAT",
+    "drivers/display/velocity9x/V9XARM.BAT": "velocity9x:V9XARM.BAT",
+    "drivers/display/velocity9x/V9XARM5.BAT": "velocity9x:V9XARM5.BAT",
+    "drivers/display/velocity9x/V9XARM6.BAT": "velocity9x:V9XARM6.BAT",
+    "drivers/display/velocity9x/V9XCOPY.BAT": "velocity9x:V9XCOPY.BAT",
+    "drivers/display/velocity9x/V9XDDP.EXE": "velocity9x:V9XDDP.EXE",
+    "drivers/display/velocity9x/V9XDISP.DRV": "velocity9x:V9XDISP.DRV",
+    "drivers/display/velocity9x/V9XFIX.BAT": "velocity9x:V9XFIX.BAT",
+    "drivers/display/velocity9x/V9XGDI.EXE": "velocity9x:V9XGDI.EXE",
+    "drivers/display/velocity9x/V9XGL.DLL": "velocity9x:V9XGL.DLL",
+    "drivers/display/velocity9x/V9XHAL.DLL": "velocity9x:V9XHAL.DLL",
+    "drivers/display/velocity9x/V9XMINI.VXD": "velocity9x:V9XMINI.VXD",
+    "drivers/display/velocity9x/V9XMSW.EXE": "velocity9x:V9XMSW.EXE",
+    "drivers/display/velocity9x/V9XPAL.EXE": "velocity9x:V9XPAL.EXE",
+    "drivers/display/velocity9x/V9XPROBE.VXD": "velocity9x:V9XPROBE.VXD",
+    "drivers/display/velocity9x/V9XPWR.EXE": "velocity9x:V9XPWR.EXE",
+    "drivers/display/velocity9x/V9XSET.EXE": "velocity9x:V9XSET.EXE",
+    "drivers/display/velocity9x/V9XSETP.DLL": "velocity9x:V9XSETP.DLL",
+    "drivers/display/velocity9x/V9XSTAGE.EXE": "velocity9x:V9XSTAGE.EXE",
+    "drivers/display/velocity9x/V9XTRACE.EXE": "velocity9x:V9XTRACE.EXE",
+    "drivers/display/velocity9x/V9XUPD.EXE": "velocity9x:V9XUPD.EXE",
+    "drivers/display/velocity9x/V9XWND.EXE": "velocity9x:V9XWND.EXE",
+    "drivers/display/velocity9x/VELOCITY9X.INF": "velocity9x:VELOCITY9X.INF",
     # Wine9x (JHRobotics, LGPL-2.1-or-later; toolchain/build_wine9x.sh): Direct3D 8/9 over OpenGL
     "drivers/display/wine9x/wined3d.dll": "wine9x:wined3d.dll",
     "drivers/display/wine9x/wined8.dll": "wine9x:wined8.dll",
@@ -215,6 +250,7 @@ def main():
     ap.add_argument("--winvbe", type=Path, default=ROOT.parent / "build" / "winvbe")
     ap.add_argument("--usbwdm", type=Path, default=ROOT.parent / "build" / "usbwdm")
     ap.add_argument("--usbwdmsrc", type=Path, default=ROOT.parent / "build" / "usbwdm-src")
+    ap.add_argument("--velocity9x", type=Path, default=ROOT.parent / "build" / "velocity9x")
     ap.add_argument("--wine9x", type=Path, default=ROOT.parent / "build" / "wine9x")
     ap.add_argument("--nsis", required=True, type=Path, help="NSIS install prefix (bin/makensis)")
     ap.add_argument("--out", required=True, type=Path)
