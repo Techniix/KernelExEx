@@ -725,7 +725,20 @@ static void diag(void)
 			}
 			RegCloseKey(c);
 		}
-		put("\r\n\r\n");
+		put("\r\n");
+	}
+	/* power: ACPI or APM mode (Windows 98 halts an idle CPU only with ACPI), CPU idle */
+	{
+		HKEY a;
+		HANDLE ev;
+		int acpi = RegOpenKeyExA(HKEY_LOCAL_MACHINE, "Enum\\ACPI", 0, KEY_READ, &a) == ERROR_SUCCESS;
+		if (acpi)
+			RegCloseKey(a);
+		ev = OpenEventA(EVENT_MODIFY_STATE, FALSE, "KernelExEx.kexidle.stop");
+		pf("Power management: %s; CPU idle (kexidle): %s\r\n\r\n", acpi ? "ACPI" : "APM or none",
+		   ev ? "running" : "not running");
+		if (ev)
+			CloseHandle(ev);
 	}
 	/* the touchpad driver, if it runs */
 	{
