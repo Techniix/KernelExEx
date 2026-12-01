@@ -681,6 +681,7 @@ LangString DESC_KEXNVME ${LANG_ENGLISH} "NVMe SSDs: M.2 NVMe drives and PCIe SSD
 LangString DESC_KEXACPI ${LANG_ENGLISH} "For laptops: shows the battery's charge and time left on the taskbar, warns when it runs low, and can shut down when it is nearly empty or turn the screen off when the lid closes. For laptops whose battery Windows 98 cannot read (most from 2005 on). Not needed on a desktop."
 LangString DESC_KEXTOUCH ${LANG_ENGLISH} "For laptops: ALPS touchpads get tap-to-click, two-finger and edge scrolling; TrackPoints scroll with the middle button; other PS/2 mice get the wheel. Replaces the standard PS/2 mouse driver (uninstalling puts it back). Settings in the Start menu."
 LangString DESC_KEXINFO ${LANG_ENGLISH} "A hardware report (Start menu: Hardware report): every device with its IDs, driver, problems and resources, the firmware, and the KernelExEx driver logs, in C:\KEXINFO.TXT for bug reports."
+LangString DESC_KEXD3D ${LANG_ENGLISH} "Wine9x by JHRobotics: Direct3D 8 and 9 (games from about 2001 to 2006) drawn through the display driver's OpenGL, e.g. WINVBE's. Install the DirectX 9.0c runtime first (from Microsoft); its d3d8.dll and d3d9.dll are kept as msd3d8.dll and msd3d9.dll and come back on uninstall. A program can be sent back to them under HKLM\Software\D9Switcher (e.g. game.exe = system). Software rendering: older and simpler games run best."
 LangString DESC_KEXIDLE ${LANG_ENGLISH} "Lets the processor rest when Windows has nothing to do (Windows 98 keeps it busy otherwise): a cooler, quieter computer and a longer battery life. Runs kexidle.exe at start-up; kexidle /stop ends it."
 LangString DESC_KEXKEYS ${LANG_ENGLISH} "Makes laptop Fn volume/mute keys and USB keyboard media keys work: volume up/down and mute change the master volume; play/stop/next/previous control Winamp."
 LangString DESC_KEXMEMX ${LANG_ENGLISH} "Lets Windows 98 SE use up to 2 GB of RAM by patching its memory manager (VMM32.VXD; the original is kept and comes back when this is removed). Builds on Rudolph R. Loew's PATCHMEM. Experimental, tested in an emulator: if Windows does not start afterwards, start from the KernelExEx install stick, which offers to undo it."
@@ -958,6 +959,68 @@ Section /o "VESA display driver: WINVBE (any graphics card, DirectDraw, Direct3D
   WriteRegStr HKLM "Software\KernelEx\Components" "KexVesa" "1"
   !insertmacro KexInfOther_winvbe
   Call KexVesaRedetect
+SectionEnd
+
+;Direct3D 8 and 9 through OpenGL: JHRobotics' Wine9x (LGPL-2.1-or-later, a port of
+;Wine 1.7.55's WineD3D; source: toolchain/build_wine9x.sh). Its switcher DLLs become
+;d3d8.dll/d3d9.dll; Microsoft's own (from the DirectX runtime the user installed) move
+;aside as msd3d8.dll/msd3d9.dll, where the switcher finds them for programs set to
+;"system" (HKLM\Software\D8Switcher, D9Switcher). We ship no Microsoft file and patch none:
+;DirectDraw and Direct3D 7 stay with the display driver (WINVBE's HAL).
+!macro KexD3DSwitch N
+  ;a d3dN.dll this big is Microsoft's (the switcher is ~60 KB): also after the user
+  ;reinstalls DirectX over ours, the newer one moves aside
+  StrCpy $R1 0
+  ClearErrors
+  FileOpen $R0 "$SYSDIR\d3d${N}.dll" r
+  IfErrors +3
+    FileSeek $R0 0 END $R1
+    FileClose $R0
+  IntCmp $R1 300000 kd${N}_ours kd${N}_ours
+    Delete "$SYSDIR\msd3d${N}.dll"
+    Rename "$SYSDIR\d3d${N}.dll" "$SYSDIR\msd3d${N}.dll"
+    WriteRegStr HKLM "Software\KernelEx\Wine9x" "MovedD3D${N}" "1"
+  kd${N}_ours:
+  ClearErrors
+  SetOutPath "$SYSDIR"
+  File "/oname=d3d${N}.dll" "drivers\display\wine9x\d3d${N}_98.dll"
+!macroend
+
+!macro un.KexD3DSwitch N
+  StrCpy $R1 0
+  ClearErrors
+  FileOpen $R0 "$SYSDIR\d3d${N}.dll" r
+  IfErrors +3
+    FileSeek $R0 0 END $R1
+    FileClose $R0
+  ClearErrors
+  IntCmp $R1 300000 0 0 unkd${N}_done
+    ;ours (or none): Microsoft's goes back where it was
+    Delete /REBOOTOK "$SYSDIR\d3d${N}.dll"
+    IfFileExists "$SYSDIR\msd3d${N}.dll" 0 unkd${N}_done
+      Rename /REBOOTOK "$SYSDIR\msd3d${N}.dll" "$SYSDIR\d3d${N}.dll"
+  unkd${N}_done:
+!macroend
+
+Section /o "Direct3D 8 and 9 for games: Wine9x (needs DirectX 9 and an OpenGL display driver)" SECKEXD3D
+  Push $R0
+  Push $R1
+  SetOutPath "$INSTDIR\drivers\display\wine9x"
+  File "drivers\display\wine9x\LICENSE.TXT"
+  File "drivers\display\wine9x\NOCRT.TXT"
+  File "drivers\display\wine9x\PTHREAD9X.TXT"
+  File "drivers\display\wine9x\README.TXT"
+  SetOutPath "$SYSDIR"
+  File "drivers\display\wine9x\wined3d.dll"
+  File "drivers\display\wine9x\wined8.dll"
+  File "drivers\display\wine9x\wined9.dll"
+  File "drivers\display\wine9x\winedd.dll"
+  !insertmacro KexD3DSwitch 8
+  !insertmacro KexD3DSwitch 9
+  SetOutPath "$INSTDIR"
+  WriteRegStr HKLM "Software\KernelEx\Components" "KexD3D" "1"
+  Pop $R1
+  Pop $R0
 SectionEnd
 
 ;Graphics cards on Windows' standard VGA driver (or ones our INF names) are
@@ -1723,6 +1786,7 @@ SectionEnd
   !insertmacro MUI_DESCRIPTION_TEXT ${SECKEXINFO} $(DESC_KEXINFO)
   !insertmacro MUI_DESCRIPTION_TEXT ${SECKEXKEYS} $(DESC_KEXKEYS)
   !insertmacro MUI_DESCRIPTION_TEXT ${SECKEXIDLE} $(DESC_KEXIDLE)
+  !insertmacro MUI_DESCRIPTION_TEXT ${SECKEXD3D} $(DESC_KEXD3D)
   !insertmacro MUI_DESCRIPTION_TEXT ${SECKEXMEM} $(DESC_KEXMEM)
   !insertmacro MUI_DESCRIPTION_TEXT ${SECKEXMEMX} $(DESC_KEXMEMX)
   !insertmacro MUI_DESCRIPTION_TEXT ${SECKEXMEMA} $(DESC_KEXMEMA)
@@ -1897,6 +1961,23 @@ Section "Uninstall"
     RMDir "$INSTDIR\drivers\display"
     RMDir "$INSTDIR\drivers"
   un_kexvesa_done:
+  ReadRegStr $0 HKLM "Software\KernelEx\Components" "KexD3D"
+  StrCmp $0 "1" 0 un_kexd3d_done
+    Push $R0
+    Push $R1
+    !insertmacro un.KexD3DSwitch 8
+    !insertmacro un.KexD3DSwitch 9
+    Pop $R1
+    Pop $R0
+    Delete /REBOOTOK "$SYSDIR\wined3d.dll"
+    Delete /REBOOTOK "$SYSDIR\wined8.dll"
+    Delete /REBOOTOK "$SYSDIR\wined9.dll"
+    Delete /REBOOTOK "$SYSDIR\winedd.dll"
+    RMDir /r "$INSTDIR\drivers\display\wine9x"
+    RMDir "$INSTDIR\drivers\display"
+    RMDir "$INSTDIR\drivers"
+    DeleteRegKey HKLM "Software\KernelEx\Wine9x"
+  un_kexd3d_done:
   ReadRegStr $0 HKLM "Software\KernelEx\Components" "KexEhci"
   StrCmp $0 "1" 0 un_kexehci_done
     ReadRegStr $0 HKLM "${DEVPATH_KEY}" "DevicePath"

@@ -34,7 +34,7 @@ Dell Latitude E6510). Branch `renaissance`, pushed as `main`.
 
 - Core/VxDs/tools: `python3 toolchain/build_core.py --sdk /home/claude/build/sdk --out
   /home/claude/build/core [--only NAME] [--debugcon]`; WDM: `toolchain/wdm/build_*.py`;
-  display: `drivers/display/build_winvbe.sh`; usb-wdm-free: `toolchain/fetch_usbwdm.py`.
+  display: `drivers/display/build_winvbe.sh`; Direct3D 8/9: `toolchain/build_wine9x.sh OUT`; usb-wdm-free: `toolchain/fetch_usbwdm.py`.
 - Installer: `toolchain/build_installer.py --core ... --net /home/claude/build/win9x --nsis
   /home/claude/build/nsis --out /home/claude/build/installer --testbuild N`.
 - Test builds: package in /home/claude/pkg/tbNN (copy the previous one, new README section

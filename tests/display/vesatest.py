@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""vesamini (kexvesa.inf) in QEMU on the standard VGA (Bochs VBE): installed the
+r"""vesamini (kexvesa.inf) in QEMU on the standard VGA (Bochs VBE): installed the
 way setup does it (INF and files in the INF folder, driver index removed), the
 display comes up in the INF's default mode (800x600) after the restart.
 
@@ -12,6 +12,10 @@ usage: [VGADEV=ilk] [RES=WxH] [DUMPVRAM=1] vesatest.py [--winvbe] [--drv DIR]   
 VGADEV=ilk: on ilk-vga (tests/display/ilk-vga.patch on QEMU, binary in $QEMU, default
 /tmp/qemu-new), an Intel Ironlake look-alike with a 1366x768 panel the BIOS has no mode
 for: RES=1366x768 then checks WINVBE's Intel native mode (drv/intel.c).
+D3DTEST=1 (with --winvbe): Wine9x (toolchain/build_wine9x.sh, in $WINE9X, default
+/home/claude/build/wine9x) as the KernelExEx component installs it, and
+tests/display/d3dtest.c started from the Run key: Direct3D 9 through Wine9x and
+WINVBE's OpenGL must draw (C:\D3D9.TXT, a red frame with a green triangle).
 Work in /tmp/vesatest."""
 import os
 import subprocess
@@ -140,6 +144,46 @@ def install_winvbe(drv):
         mt("mcopy", "-o", "-i", I, str(drv / f.upper()), f"::/WINDOWS/{f.upper()}")
 
 
+WINE9X = Path(os.environ.get("WINE9X", "/home/claude/build/wine9x"))
+
+
+def install_wine9x():
+    """the files where the installer's Wine9x section puts them (no DirectX 9 runtime on
+    this image: the switcher then has only Wine), and d3dtest.exe in the Run key"""
+    for f in ("wined3d.dll", "wined8.dll", "wined9.dll", "winedd.dll"):
+        mt("mcopy", "-o", "-i", I, str(WINE9X / f), f"::/WINDOWS/SYSTEM/{f.upper()}")
+    mt("mcopy", "-o", "-i", I, str(WINE9X / "d3d9_98.dll"), "::/WINDOWS/SYSTEM/D3D9.DLL")
+    mt("mcopy", "-o", "-i", I, str(WINE9X / "d3d8_98.dll"), "::/WINDOWS/SYSTEM/D3D8.DLL")
+    exe = W / "d3dtest.exe"
+    subprocess.run(["i686-w64-mingw32-gcc", "-O2", "-mwindows", "-o", str(exe),
+                    str(ROOT / "tests" / "display" / "d3dtest.c"), "-ld3d9"], check=True)
+    mt("mcopy", "-o", "-i", I, str(exe), "::/D3DTEST.EXE")
+    with open(W / "res.reg", "ab") as f:
+        f.write(b'\r\n[HKEY_LOCAL_MACHINE\\Software\\Microsoft\\Windows\\CurrentVersion\\Run]\r\n'
+                b'"d3dtest"="C:\\\\D3DTEST.EXE"\r\n')
+
+
+def d3d_result(q, vm):
+    # the monitor, new on WINVBE (Plug and Play monitor): its wizard comes before the Run key
+    for i in range(5):
+        shot(vm, f"w{i}")
+        vm.key("ret", 15)
+    time.sleep(90)   # Mesa's software rasteriser on an emulated CPU
+    im = shot(vm, "d3d").convert("RGB")
+    stop(q)
+    log = subprocess.run(["mtype", "-i", I, "::/D3D9.TXT"], capture_output=True).stdout.decode("latin-1")
+    print(log)
+    for f in ("D9SWITCH.LOG",):
+        print(subprocess.run(["mtype", "-i", I, f"::/{f}"], capture_output=True).stdout.decode("latin-1")[:2000])
+    # d3dtest reads back its own render target (other windows may cover it on screen)
+    import re
+    m = re.search(r"format (\d+): pixel \(10,10\) ([0-9a-f]+), \(160,150\) ([0-9a-f]+)", log)
+    want = {22: (0xFF0000, 0x00FF00), 21: (0xFF0000, 0x00FF00), 23: (0xF800, 0x07E0), 24: (0x7C00, 0x03E0)}
+    ok = bool(m) and "frames ok" in log and want.get(int(m.group(1))) == (
+        int(m.group(2), 16) & 0xFFFFFF, int(m.group(3), 16) & 0xFFFFFF)
+    print("PASS" if ok else "FAIL")
+
+
 def main():
     winvbe = "--winvbe" in sys.argv
     dflt = "/tmp/winvbe" if winvbe else "/tmp/vesabuild"
@@ -168,6 +212,8 @@ def main():
         ini = subprocess.run(["mtype", "-i", I, "::/WINDOWS/SYSTEM.INI"], capture_output=True).stdout
         (W / "system.ini").write_bytes(ini.rstrip(b"\r\n\x1a") + b"\r\n\r\n[WINVBE]\r\nDebug=1\r\n")
         mt("mcopy", "-o", "-i", I, str(W / "system.ini"), "::/WINDOWS/SYSTEM.INI")
+    if os.environ.get("D3DTEST"):
+        install_wine9x()
     mt("mcopy", "-o", "-i", I, str(W / "res.reg"), "::/RES.REG")
     ae = subprocess.run(["mtype", "-i", I, "::/AUTOEXEC.BAT"], capture_output=True).stdout
     # the image was installed on a Cirrus card: its detected (root) devnode stays, the VDD
@@ -180,6 +226,8 @@ def main():
     q, vm = boot()
     vm.key("ret", 30)
     im = shot(vm, "end")
+    if os.environ.get("D3DTEST"):
+        return d3d_result(q, vm)
     if os.environ.get("DUMPVRAM"):   # the frame buffer as the driver wrote it (ilk-vga: BAR0)
         import socket
         m = socket.socket(socket.AF_UNIX)

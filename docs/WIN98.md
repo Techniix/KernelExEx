@@ -84,6 +84,19 @@ Rules and procedures are in `CLAUDE.md`; this file is facts.
   in docs/research/intel-gfx.md. The BIOS's 4F07 (display start) knows only the carrier's
   pitch: set DSPLINOFF directly. Panel widths that are not a multiple of 8 (1366) are fine
   on hardware; QEMU's VGA renders them sheared.
+- Direct3D 8/9: Wine9x (toolchain/build_wine9x.sh). Its d3d8_98/d3d9_98.dll are switchers
+  that become d3d8.dll/d3d9.dll and load wined8/wined9.dll (default) or msd3dN.dll (the
+  DirectX runtime's, moved aside) per program (HKLM\Software\D8Switcher/D9Switcher,
+  value = exe name or "global"). Without any DirectX runtime it still works (QEMU, no
+  DX9: Direct3DCreate9, CreateDevice HAL and Present all S_OK through WINVBE's GL).
+  wined3d imports OPENGL32 and msvcrt, both on 98 SE. Wine reports the adapter as
+  "VMware SVGA 3D" (its default for an unknown GL renderer). Its ddraw replacement needs a
+  hex-patched copy of the user's ddraw.dll (ddsys.dll): we leave DirectDraw/D3D7 to WINVBE.
+- A Microsoft d3d9.dll is >1 MB, the switcher ~60 KB: the installer tells them apart by
+  size (both carry version 4.9.0.904).
+- After WINVBE's first start, Windows finds a "Plug and Play monitor" (wizard) before the
+  Run key runs, and WINVBE's RunOnce opens its Start-menu folder over the desktop: a test
+  window must be topmost, or read back its own pixels (tests/display/d3dtest.c does).
 - 16-bit display driver code: 32-bit MMIO needs a `#pragma aux` with `mov eax,es:[bx]`
   (a C DWORD access is two 16-bit accesses); reach offsets above 64 KB by moving a
   selector's base.
@@ -139,6 +152,10 @@ Rules and procedures are in `CLAUDE.md`; this file is facts.
   key; KEEPDISK=1 keeps the disk. Debug output: drivers built with --debugcon write to
   port E9h.
 - tests/display/ilk-vga.patch: QEMU device imitating Ironlake + LVDS panel.
+- tests/display/vesatest.py --winvbe with D3DTEST=1: WINVBE + Wine9x + d3dtest.exe from the
+  Run key; the result is C:\D3D9.TXT (read back render-target pixels).
+- vesatest.py uses net-pci.img, which sometimes stops at boot with fatal exception 0E at
+  0028:C00315B0: rerun before suspecting the change.
 - QEMU's usb-serial is an FTDI FT232R (0403:6001); with usbcom it is COM3 (bench usbcom case,
   2026-12-01). `-usb` (PIIX3 UHCI) is new hardware on the base image: Windows' own USB
   driver installs first (needs the CD), then the device's wizard.

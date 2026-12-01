@@ -135,8 +135,9 @@ From Dell's setup guide and reviews (to confirm with kexinfo on the machine):
   /ahci (only CC_0106 disk controllers). tests/storage/ahciboot.py: Windows started from
   an AHCI disk with the controller at problem 28 -> /reinstall /ahci -> kexahci installs
   and runs the boot disk (PASS, QEMU 2026-12-01).
-- Open question for the user: newer OpenGL/D3D8-9 via mesa9x/wine9x
-  (needs the DirectX 9 runtime from Microsoft, which we cannot ship).
+- Direct3D 8/9: Wine9x component (setup option, off by default; the user installs the
+  DirectX 9 runtime first). Next: shared WDM USB helpers while porting usb-wdm-free;
+  Wine's DirectDraw only if WINVBE's DDraw/D3D7 falls short.
 - The settled base image now runs kexidle (Run key): QEMU idles at the desktop, so
   tests running side by side slow each other less; hda bench still passes.
 - usb-wdm-free (GPL-2.0-or-later USB class drivers: serial, printers, USB Ethernet,

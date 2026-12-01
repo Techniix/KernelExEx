@@ -154,6 +154,17 @@ LAYOUT = {
     "docs/logo/installer-header.bmp": "docs/logo/installer-header.bmp",
     "KernelEx.nsi": "KernelEx.nsi",
     "UpdateDLL.nsh": "UpdateDLL.nsh",
+    # Wine9x (JHRobotics, LGPL-2.1-or-later; toolchain/build_wine9x.sh): Direct3D 8/9 over OpenGL
+    "drivers/display/wine9x/wined3d.dll": "wine9x:wined3d.dll",
+    "drivers/display/wine9x/wined8.dll": "wine9x:wined8.dll",
+    "drivers/display/wine9x/wined9.dll": "wine9x:wined9.dll",
+    "drivers/display/wine9x/winedd.dll": "wine9x:winedd.dll",
+    "drivers/display/wine9x/d3d8_98.dll": "wine9x:d3d8_98.dll",
+    "drivers/display/wine9x/d3d9_98.dll": "wine9x:d3d9_98.dll",
+    "drivers/display/wine9x/LICENSE.TXT": "wine9x:LICENSE.TXT",
+    "drivers/display/wine9x/NOCRT.TXT": "wine9x:NOCRT.TXT",
+    "drivers/display/wine9x/PTHREAD9X.TXT": "wine9x:PTHREAD9X.TXT",
+    "drivers/display/wine9x/README.TXT": "drivers/display/wine9x/README.TXT",
     # usb-wdm-free (yeokm1, GPL-2.0-or-later; toolchain/fetch_usbwdm.py): its own builds
     "drivers/usbwdm/LICENSE.TXT": "usbwdm:LICENSE.TXT",
     "drivers/usbwdm/README.TXT": "usbwdm:README.TXT",
@@ -201,6 +212,7 @@ def main():
     ap.add_argument("--kexstor", type=Path, default=ROOT.parent / "build" / "kexstor")
     ap.add_argument("--winvbe", type=Path, default=ROOT.parent / "build" / "winvbe")
     ap.add_argument("--usbwdm", type=Path, default=ROOT.parent / "build" / "usbwdm")
+    ap.add_argument("--wine9x", type=Path, default=ROOT.parent / "build" / "wine9x")
     ap.add_argument("--nsis", required=True, type=Path, help="NSIS install prefix (bin/makensis)")
     ap.add_argument("--out", required=True, type=Path)
     ap.add_argument("--testbuild", type=int, help="name it \"1.0.0 test build N\"")
@@ -210,26 +222,9 @@ def main():
     shutil.rmtree(stage, ignore_errors=True)
     missing = []
     for dst, src in LAYOUT.items():
-        if src.startswith("core:"):
-            path = a.core / src[5:]
-        elif src.startswith("net:"):
-            path = a.net / src[4:]
-        elif src.startswith("kexpad:"):
-            path = a.kexpad / src[7:]
-        elif src.startswith("kexnet:"):
-            path = a.kexnet / src[7:]
-        elif src.startswith("kexaudio:"):
-            path = a.kexaudio / src[9:]
-        elif src.startswith("kexusb:"):
-            path = a.kexusb / src[7:]
-        elif src.startswith("kexstor:"):
-            path = a.kexstor / src[8:]
-        elif src.startswith("winvbe:"):
-            path = a.winvbe / src[7:]
-        elif src.startswith("usbwdm:"):
-            path = a.usbwdm / src[7:]
-        else:
-            path = ROOT / src
+        # "name:file" = file in the --name directory, else a repository path
+        pre, sep, rest = src.partition(":")
+        path = getattr(a, pre) / rest if sep else ROOT / src
         if not path.is_file():
             missing.append(str(path))
             continue

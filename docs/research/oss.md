@@ -19,7 +19,7 @@ decide how a project can be used:
 | yeokm1/xhci98 | xHCI (USB 3.x, USB4) host controller driver for 98SE-10 | GPL-2.0-or-later (Stor98 NVMe: BSD-3) | candidate component for xHCI-only machines (the E6510 has none); its build needs MSVC 6 + the Windows 2000 DDK, which we do not use: port it to our mingw WDM toolchain first |
 | yeokm1/usb-wdm-free | free USB class drivers (audio, MIDI, webcam, Ethernet, serial, printing, AX88179) | GPLv2 | shipped (build 38) as the project's own builds, separate component "More USB devices" (toolchain/fetch_usbwdm.py, SHA-256 checked); usbcom tested (QEMU FTDI on UHCI). Not taken: uac1, cdcnet (our kexcdce/kexrndis), xpad98 (our kexpad: compare). Porting to our toolchain: later |
 | JHRobotics/vmdisp9x | VM/VESA display drivers | MIT | our earlier VESA driver; source of our Intel code |
-| JHRobotics/softgpu, mesa9x, wine9x | Mesa (current, llvmpipe) and Wine's D3D for 9x | MIT / LGPL | later: newer OpenGL and D3D8/9 on top of a display driver |
+| JHRobotics/softgpu, mesa9x, wine9x | Mesa (current, llvmpipe) and Wine's D3D for 9x | MIT / LGPL | wine9x: shipped (D3D8/9 over WINVBE's GL, toolchain/build_wine9x.sh); mesa9x: needs LLVM + current Mesa, too big to build here, later |
 | michaeldale/velocity9x | S3 ViRGE/Trio accelerated driver | see repo | not for our hardware yet |
 | OpenBSD/FreeBSD | network, Wi-Fi, USB device drivers | ISC/BSD | kexbsd (em, urtwn, rtwn, athn, ...) |
 | Linux | touchpad protocols, quirk facts | GPLv2-only | kextouch (GPLv2-only files) |

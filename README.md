@@ -432,6 +432,7 @@ drivers for USB devices and the drivers for hardware found (decision 19).
 | Install media patcher | patched 98 ISO/USB: KernelExEx in setup, BIOS + UEFI boot | planned, last | n/a (separate tool) |
 | More hardware | chipset INFs, EHCI, SD, serial, sensors | planned | to be decided |
 | VESA display driver | WINVBE (ages2001, GPLv3, separate program) + our Intel HD native panel mode; DirectDraw, software D3D7, OpenGL 2.1 | test build 34 | QEMU (std VGA, Ironlake look-alike) |
+| Direct3D 8 and 9 | Wine9x (JHRobotics, LGPL) over the display driver's OpenGL; needs the DirectX 9 runtime | test build 39 | QEMU (WINVBE, D3D9 device + triangle) |
 | UEFI GOP framebuffer | for machines without a legacy BIOS | planned | to be decided |
 | Developer SDK | headers, import libraries, porting guide | planned | to be decided |
 
