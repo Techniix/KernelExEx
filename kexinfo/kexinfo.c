@@ -735,10 +735,28 @@ static void diag(void)
 		if (acpi)
 			RegCloseKey(a);
 		ev = OpenEventA(EVENT_MODIFY_STATE, FALSE, "KernelExEx.kexidle.stop");
-		pf("Power management: %s; CPU idle (kexidle): %s\r\n\r\n", acpi ? "ACPI" : "APM or none",
+		pf("Power management: %s; CPU idle (kexidle): %s\r\n", acpi ? "ACPI" : "APM or none",
 		   ev ? "running" : "not running");
 		if (ev)
 			CloseHandle(ev);
+		/* SpeedStep, as KEXIDLE.VXD sees it (kexidle.exe's governor uses it) */
+		{
+			HANDLE v = CreateFileA("\\\\.\\KEXIDLE.VXD", 0, 0, NULL, 0, FILE_FLAG_DELETE_ON_CLOSE, NULL);
+			struct { DWORD supported, min_ratio, max_ratio, cur_ratio, bus_mhz; } ps;
+			DWORD got;
+			if (v == INVALID_HANDLE_VALUE)
+				put("SpeedStep: KEXIDLE.VXD not loaded\r\n");
+			else
+			{
+				if (DeviceIoControl(v, 0x4B490002u, NULL, 0, &ps, sizeof(ps), &got, NULL) && ps.supported)
+					pf("SpeedStep: %lu-%lu MHz, now %lu MHz\r\n", ps.min_ratio * ps.bus_mhz,
+					   ps.max_ratio * ps.bus_mhz, ps.cur_ratio * ps.bus_mhz);
+				else
+					put("SpeedStep: not available (processor, BIOS setting, or a virtual machine)\r\n");
+				CloseHandle(v);
+			}
+		}
+		put("\r\n");
 	}
 	/* the touchpad driver, if it runs */
 	{

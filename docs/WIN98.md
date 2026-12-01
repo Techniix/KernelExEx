@@ -116,6 +116,11 @@ Rules and procedures are in `CLAUDE.md`; this file is facts.
   driver). A function's GET_DESCRIPTOR(CONFIGURATION) is answered with its own filtered
   descriptor; SELECT_CONFIGURATION from a function sets the configuration once and opens
   only its interfaces.
+- SELECT_CONFIGURATION URBs built with GET_SELECT_CONFIGURATION_REQUEST_SIZE give an
+  interface with no endpoints (audio/video control, alternate 0 of streaming
+  interfaces) an entry shorter than sizeof(USBD_INTERFACE_INFORMATION) (that struct
+  holds one pipe): check against FIELD_OFFSET(..., Pipes) + pipes, not the sizeof
+  (usb-wdm-free's uac1 selects so; kexehci refused it until 2026-12-01).
 - Isochronous, high speed: ehci_iso.c, one 128-byte iTD per frame (64-bit controllers
   read the extended page pointers), linked at the head of the frame list entry, unlinked
   only after its frame has passed. Full speed behind a TT (siTDs) is not done.
@@ -138,6 +143,17 @@ Rules and procedures are in `CLAUDE.md`; this file is facts.
 - QEMU's EHCI runs iTDs but skips every siTD ("split transfers are not implemented"), and
   has no high-speed iso device: tests/usb/qemu-usb-audio-hs.patch adds usb-audio
   highspeed=on (bInterval 4: 1 ms) to our QEMU build.
+
+## Power
+
+- SpeedStep: Windows 98 never changes P-states. KEXIDLE.VXD (IOCTLs 0x4B490002 info,
+  0x4B490003 set ratio) uses IA32_PERF_CTL 0x199 / PERF_STATUS 0x198, ratios from
+  MSR_PLATFORM_INFO 0xCE, EIST enable in IA32_MISC_ENABLE 0x1A0 bit 16 (unless locked,
+  bit 20); only Intel family 6 Nehalem and later (bus 133 MHz up to Westmere, then 100),
+  never with CPUID's hypervisor bit (TCG lacks these MSRs: a #GP in a VxD is fatal).
+  Their TSC is invariant, so RDTSC timing in programs is unaffected. kexidle.exe's
+  governor (250 ms, TSC-measured idle share): >60% busy -> max, <20% for 1 s -> one step
+  down. kexinfo shows "SpeedStep: min-max MHz, now N".
 
 ## Storage
 

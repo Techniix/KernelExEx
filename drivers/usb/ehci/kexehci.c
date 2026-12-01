@@ -1917,6 +1917,11 @@ static int ep_slot(UCHAR ea)
 }
 
 /* open the pipes of one interface setting and describe them to the caller */
+/* an interface entry without its pipes: Windows' GET_SELECT_CONFIGURATION_REQUEST_SIZE
+ * makes an interface with no endpoints (audio and video control) that long, shorter than
+ * sizeof(USBD_INTERFACE_INFORMATION), which holds one pipe */
+#define IFINFO_HEAD ((ULONG) FIELD_OFFSET(USBD_INTERFACE_INFORMATION, Pipes))
+
 static USBD_STATUS open_iface(HC *hc, DEV *d, UCHAR *cfg, ULONG cfglen, PUSBD_INTERFACE_INFORMATION ii, ULONG room)
 {
 	ULONG at, off;
@@ -1925,8 +1930,7 @@ static USBD_STATUS open_iface(HC *hc, DEV *d, UCHAR *cfg, ULONG cfglen, PUSBD_IN
 	KIRQL old;
 	if (!id)
 		return USBD_STATUS_INVALID_PARAMETER;
-	need = sizeof(USBD_INTERFACE_INFORMATION) +
-	       (id->bNumEndpoints ? id->bNumEndpoints - 1 : 0) * sizeof(USBD_PIPE_INFORMATION);
+	need = IFINFO_HEAD + id->bNumEndpoints * sizeof(USBD_PIPE_INFORMATION);
 	if (need > room)
 		return USBD_STATUS_INVALID_PARAMETER;
 	ii->Length = (USHORT) need;
@@ -2015,7 +2019,7 @@ static USBD_STATUS select_config(HC *hc, DEV *d, PURB urb)
 		return st;
 	}
 	d->configured = 1;
-	for (n = 0; n < cd->bNumInterfaces && (PUCHAR) ii + sizeof(USBD_INTERFACE_INFORMATION) <= end; n++)
+	for (n = 0; n < cd->bNumInterfaces && (PUCHAR) ii + IFINFO_HEAD <= end; n++)
 	{
 		ULONG room = (ULONG) (end - (PUCHAR) ii);
 		USHORT given = ii->Length;
@@ -2024,7 +2028,7 @@ static USBD_STATUS select_config(HC *hc, DEV *d, PURB urb)
 		st = open_iface(hc, d, (PUCHAR) cd, cdlen, ii, room);
 		if (!USBD_SUCCESS(st))
 			return st;
-		ii = (PUSBD_INTERFACE_INFORMATION) ((PUCHAR) ii + (given >= sizeof(USBD_INTERFACE_INFORMATION) ? given : ii->Length));
+		ii = (PUSBD_INTERFACE_INFORMATION) ((PUCHAR) ii + (given >= IFINFO_HEAD ? given : ii->Length));
 	}
 	urb->UrbSelectConfiguration.ConfigurationHandle = (USBD_CONFIGURATION_HANDLE) d;
 	logf("kexehci: %s: configuration %u, %u interface(s)\n", d->path, cd->bConfigurationValue, n);
@@ -2059,7 +2063,7 @@ static USBD_STATUS select_config_func(HC *hc, DEV *d, int func, PURB urb)
 		}
 		d->configured = 1;
 	}
-	for (n = 0; n < cd->bNumInterfaces && (PUCHAR) ii + sizeof(USBD_INTERFACE_INFORMATION) <= end; n++)
+	for (n = 0; n < cd->bNumInterfaces && (PUCHAR) ii + IFINFO_HEAD <= end; n++)
 	{
 		ULONG room = (ULONG) (end - (PUCHAR) ii);
 		USHORT given = ii->Length;
@@ -2070,7 +2074,7 @@ static USBD_STATUS select_config_func(HC *hc, DEV *d, int func, PURB urb)
 		st = open_iface(hc, d, d->cfg, d->cfglen, ii, room);
 		if (!USBD_SUCCESS(st))
 			return st;
-		ii = (PUSBD_INTERFACE_INFORMATION) ((PUCHAR) ii + (given >= sizeof(USBD_INTERFACE_INFORMATION) ? given : ii->Length));
+		ii = (PUSBD_INTERFACE_INFORMATION) ((PUCHAR) ii + (given >= IFINFO_HEAD ? given : ii->Length));
 	}
 	urb->UrbSelectConfiguration.ConfigurationHandle = (USBD_CONFIGURATION_HANDLE) d;
 	logf("kexehci: %s: function %d: %u interface(s)\n", d->path, func, n);

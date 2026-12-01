@@ -88,6 +88,26 @@ CASES = {
         "install": "inf",
         "wizard_pages": 14,   # Windows' UHCI driver first, then the adapter
     },
+    "usbcom-src": {
+        "what": "usb-wdm-free's usbcom built from source (build_usbwdm.py), their port VxD, on QEMU's USB serial adapter (FTDI) on UHCI: a Win32 program writes to its COM port",
+        "nic": "user,model=pcnet",
+        "qemu": ["-usb", "-device", "usb-serial,chardev=ser0", "-chardev", "file,id=ser0,path={work}/com.out"],
+        # QEMU's adapter is an FT232R (0403:6001), which usbcom's INF leaves to FTDI's own
+        # driver: the test's copy of the INF lists it too (usbcom drives the FTDI family)
+        "files": ["/home/claude/build/usbwdm-src/usbcom.sys", "/home/claude/build/usbwdm/usbcom/USBCOMV.VXD",
+                  "{work}/usbcom.inf", "/home/claude/build/usbwdm/usbcom/USBCOMP.INF"],
+        "prepare": "usbcom_inf",
+        "expect": [],
+        "forbid": [],
+        "wait": 150,
+        "play": False,
+        "bat": "@C:\\COMWRITE.EXE",
+        "batfiles": ["{work}/comwrite.exe"],
+        "hostfile": "{work}/com.out",
+        "hostexpect": r"KEXHELLO COM\d",
+        "install": "inf",
+        "wizard_pages": 14,   # Windows' UHCI driver first, then the adapter
+    },
     "absptr": {
         "what": "usb-wdm-free's absptr built from source (build_usbwdm.py) on QEMU's Wacom PenPartner tablet on UHCI: the device starts",
         "nic": "user,model=pcnet",
@@ -484,6 +504,8 @@ def main():
             first_start_hang()
             vm.key("ret", 1)
             for i in range(case.get("post_pages", 0)):   # wizards for what the new driver finds
+                if first_start_hang():   # restarts after a device install can stop there too
+                    vm.key("ret", 1)
                 vm.key("ret", 15)
                 vm.shot(work / f"post{i}.png")
         else:
@@ -509,6 +531,8 @@ def main():
             vm.key("r", 6)
             vm.type("rundll32 shell32.dll,SHExitWindowsEx 2")
             vm.key("ret", 180)
+            if first_start_hang():
+                vm.key("ret", 1)
             vm.shot(work / "restarted.png")
             vm.key("ret", 40)
             vm.key("ctrl-esc", 3)

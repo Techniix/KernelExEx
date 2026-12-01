@@ -48,7 +48,7 @@ def cflags(sdk: Path, extra=()):
 
 # drivers written for MSVC and the 98 DDK (cl /Gz: __stdcall unless declared
 # otherwise): build their sources with these flags, plus msvc_runtime()
-MSVC_COMPAT = ["-mrtd", "-fms-extensions", "-fasm-blocks", "-w", "-DBINARY_COMPATIBLE=1"]   # -w: their code, their warnings
+MSVC_COMPAT = ["-mrtd", "-fms-extensions", "-fasm-blocks", "-w", "-DBINARY_COMPATIBLE=1", "-DKEX_MSVC_DDK=1"]   # -w: their code, their warnings
 
 
 def msvc_runtime():
