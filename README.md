@@ -370,6 +370,8 @@ the Protoweb proxy) and KernelEx only. Components for hardware it finds in
 the PC are marked "found on this PC". Recommended ticks the software, the
 drivers for USB devices and the drivers for hardware found (decision 19).
 
+The full, current list with each part's state is docs/INVENTORY.md.
+
 | Component | Contents | Status | Ticked by default |
 |---|---|---|---|
 | KernelEx core | Core, `kexbases`, `kexbasen`, VxD, Properties tab | builds | always installed |
@@ -400,24 +402,24 @@ drivers for USB devices and the drivers for hardware found (decision 19).
 | Realtek USB Wi-Fi (older) | `kexurtwn.sys`: OpenBSD urtwn + net80211, WPA2-PSK (CCMP) by default; the 20 adapters FreeBSD's table lacks | builds, crypto self-test passes; needs hardware | yes |
 | Gamepad Configurator | mapping, test, profiles | planned | to be decided |
 | Per-program mixer | audio API library, mixer, tray icon | planned | to be decided |
-| USB audio driver | headsets and microphones | research | to be decided |
+| USB audio driver | headsets and microphones | through kexehci isochronous + Windows/usb-wdm-free drivers | see docs/INVENTORY.md |
 | SDL runtimes | SDL 1.2, SDL2, SDL3 | planned | to be decided |
 | Discord presence | tray agent (companion installed on the modern PC) | planned | to be decided |
 | Unicode layer | `kexuni.dll` (MSLU replacement) | builds, in installer | always installed |
-| USB mass storage | `usbstor.sys` | planned | to be decided |
+| USB mass storage | see USB storage above (`kexumass.sys`) | done | see docs/INVENTORY.md |
 | Virtual LAN | ZeroTier client, Control Panel applet, virtual adapter | planned | to be decided |
-| WiFi | our WiFi drivers (WPA2 in software) and client | research | to be decided |
+| WiFi | Atheros PCI (`kexathn`), Realtek USB (`kexrtwn`, `kexurtwn`), WPA2 in software, `kexwifi` | done, see the rows above | see docs/INVENTORY.md |
 | 7-Zip | archiver with Explorer menus | planned | to be decided |
 | SMB2/3 client | file sharing with modern PCs | planned | to be decided |
-| Large disks | 48-bit LBA, AHCI | planned | to be decided |
-| Memory fix | more than 512 MB of RAM | planned | to be decided |
-| HD Audio | Intel HD Audio driver | planned | to be decided |
+| Large disks | 48-bit LBA, AHCI | done (`kexata`, `kexahci`) | see docs/INVENTORY.md |
+| Memory fix | more than 512 MB of RAM | done (up to ~3.5 GB, RAM disk above) | see docs/INVENTORY.md |
+| HD Audio | Intel HD Audio driver | done (`kexhda`) | see docs/INVENTORY.md |
 | FTPS / SFTP | file transfer clients | planned | to be decided |
 | Bluetooth | adapter driver, HID, later audio | planned | to be decided |
 | Updates | update service | planned, last | to be decided |
 | USB 3 (xHCI) | FreeBSD xhci | planned | to be decided |
 | Network cards | FreeBSD re, em, igb | planned | to be decided |
-| SATA/AHCI, NVMe | FreeBSD ahci, nvme | planned | to be decided |
+| SATA/AHCI, NVMe | own drivers instead | done (`kexahci`, `kexnvme`) | see docs/INVENTORY.md |
 | Bluetooth stack | NetBSD bluetooth | planned | to be decided |
 | ACPI batteries, AC adapter, lid | ACPICA (BSD-3-Clause OR GPL-2.0-only, used as GPLv2) | first version in KEXACPI.VXD | optional, unticked |
 | NTFS / ext2 read | NetBSD ntfs, FreeBSD ext2fs | planned | to be decided |

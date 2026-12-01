@@ -1,0 +1,126 @@
+# What KernelExEx has, and how far each part is
+
+The reference list of everything built so far. **Read it before proposing work; update it
+whenever a component changes state** (CLAUDE.md). Last full check: 2026-12-01 (repository,
+KernelEx.nsi sections, test build READMEs 1-43).
+
+States: **B** builds from source here · **I** in setup (test build where it first
+shipped) · **E** passes an emulator test (which) · **H** real-hardware result recorded ·
+**–** not yet. Hardware results before 2026-12-01 were only in chat; where none is
+recorded here it says "no result recorded" (tell the maintainer what you saw).
+
+Test machines: Dell Latitude E6510 (current: i5 M460, Intel HD 8086:0046, 82577LM,
+HDA 3B56 + IDT codec, AHCI 3B2F, Atheros AR9285 168C:002B, Ricoh R5U822 SD, ALPS
+touchpad), earlier Dell Vostro 1440, Dell Latitude E6410 notes, MSI 848P Neo2-V.
+
+## Core and system
+
+| Component | Files | State |
+|---|---|---|
+| KernelEx core 4.5.2 + API extensions, compatibility modes | core/, apilibs/, vxd/ | B I(1) |
+| Vista/7 API additions | kexrt.dll | B I |
+| Unicode layer (MSLU replacement) | kexuni.dll | B I |
+| More than 1 GB / up to 2 GB / up to ~3.5 GB RAM | KEXMEM, kexpatch /mem (PATCHMEM method, R. Loew) | B I(26-27) E (QEMU 2048/3072/3560 MB) |
+| Swap file in RAM above the limit (RAM disk Z:) | KEXRAM.VXD | B I(28) |
+| CPU idle (HLT) | KEXIDLE.VXD, kexidle.exe | B I(36) E (host CPU 48%->7-10%) |
+| SpeedStep governor + Turbo Boost, CPU temperature | KEXIDLE.VXD, kexidle.exe, kexinfo | B I(42-43); needs hardware (QEMU has no EIST) |
+| Hardware report | kexinfo.exe (/reinstall, /ahci, /all) | B I E |
+| Clock sync | kexntp.exe | B I |
+| Install USB maker | KernelExEx-USB-Maker.exe (media/) | B I(25) |
+
+## Internet and security
+
+| Component | Files | State |
+|---|---|---|
+| TLS 1.2/1.3, root store, CSPRNG | kextls.dll | B I |
+| WinHTTP, CNG | winhttp.dll, bcrypt.dll | B I |
+| Protoweb proxy (optional) | installer | I |
+
+## Storage and file systems
+
+| Component | Files | State |
+|---|---|---|
+| IDE/ATA disks over 128 GB, ATAPI | kexata.mpd | B I(9) E |
+| SATA AHCI (+ boot disk through it, advanced) | kexahci.mpd, kexinfo /reinstall /ahci | B I(20, 37) E (tests/storage/ahciboot.py) |
+| NVMe | kexnvme.mpd | B I(20) E |
+| USB mass storage | kexumass.sys | B I(11) E (bench ehci-storage) |
+| exFAT (read-only, experimental) | KEXFAT.VXD, fs/exfat | B I(18-19) |
+| SD card readers (SDHCI, Ricoh quirks) | kexsdhc.mpd | B I(32) E (tests/storage/sdtest.py) |
+
+## USB
+
+| Component | Files | State |
+|---|---|---|
+| USB 2.0 host (EHCI): control/bulk/interrupt, hubs, TT splits | kexehci.sys | B I(8) E |
+| Composite devices (per-function PDOs, xHCI98's rules) | kexehci + drivers/usb/common/xhci98 | B I(41) E |
+| Isochronous: high speed (iTD) / full speed behind a TT (siTD) | kexehci ehci_iso.c | B I(41-42) E (iTD: bench uaudio-uac1 plays); siTD needs hardware |
+| Controller back to the BIOS at shutdown (USB keyboard in DOS) | kexehci | B I(41) |
+| usb-wdm-free set (serial, printers, USB Ethernet, webcams, UAC2/MIDI, absptr, libusb) | toolchain/fetch_usbwdm.py | I(38) |
+| ... built from our source: usbcom, absptr shipped; rtl815x, ax179f, ax772f, sr9700f, usbprn, xpad98, cdcnet build | toolchain/wdm/build_usbwdm.py | B E (usbcom-src, absptr) |
+
+## Networking
+
+| Component | Files | State |
+|---|---|---|
+| BSD driver layer | kexbsd.sys (KEDCL) | B I |
+| Intel PRO/1000 incl. 82577LM | kexem.sys (OpenBSD em) | B I(2) E (DHCP+ping) |
+| Realtek RTL8139/810x | kexrl.sys | B I(6) E |
+| USB RNDIS / tethering | kexrndis.sys (OpenBSD urndis) | B I(3) E |
+| USB CDC Ethernet | kexcdce.sys | B I(4) E |
+| virtio-net | kexvio.sys | B I E |
+| Atheros PCI/PCIe Wi-Fi (AR9285 = E6510) | kexathn.sys (OpenBSD athn) | B I(31); no emulator device; no result recorded |
+| Realtek USB Wi-Fi (rtwn, 115 adapters) | kexrtwn.sys | B I(5) E (simulated RTL8821AU) |
+| Realtek USB Wi-Fi, older (urtwn) | kexurtwn.sys | B I(4) |
+| Wi-Fi stack (net80211, WPA2 in software) + program | kex80211, kexwifi.exe/.cpl | B I |
+
+## Sound
+
+| Component | Files | State |
+|---|---|---|
+| AC'97 | kexac97.sys | B I(7) E |
+| HD Audio (PCH quirks, codec GPIOs) | kexhda.sys | B I(29, 35) E |
+| USB audio: Windows' usbaudio / usb-wdm-free uac1/uac2 on kexehci | | E (uac1 plays) |
+
+## Display and 3D
+
+| Component | Files | State |
+|---|---|---|
+| WINVBE (ages2001, GPL-3, separate) + our Intel native panel mode | drivers/display/build_winvbe.sh | B I(34) E (QEMU std VGA, Ironlake look-alike) |
+| Velocity9x accelerated Intel GMA/HD (GPL-3, separate, release zip) | toolchain/fetch_velocity9x.py | I(43); untestable in QEMU |
+| Direct3D 8/9 via Wine9x (KnownDLLs) | toolchain/build_wine9x.sh | B I(39-40) E |
+
+## Input
+
+| Component | Files | State |
+|---|---|---|
+| Touchpad/TrackPoint (ALPS v3, Synaptics, INT15 PS/2) | KEXTOUCH.VXD, kextouch.exe | B I(29) E (tests/touch/int15test.py) |
+| Multimedia keys | kexkeys.exe, kexkeyh.dll | B I(24) |
+| XInput | xinput1_*.dll | B I |
+| Xbox 360 / One / Series pads | kexpad.sys (+ xpad98 gip.c) | B I(42) E (360: simulated pad; GIP: host tests) |
+
+## Virtual machines
+
+| Component | Files | State |
+|---|---|---|
+| Mouse integration (vmmouse) | kexvmm.exe, KEXVMM.VXD | B I |
+| Guest agent: clipboard, files, programs, Send To | kexguest.exe, tools/kexguest_host.py | B I(43) E (tests/vm/guesttest.py) |
+
+## Laptop and power
+
+| Component | Files | State |
+|---|---|---|
+| Battery, AC adapter, lid (ACPICA, legacy mode) | KEXACPI.VXD | B I(22) |
+| Chipset INFs (ICH2-ICH10, 845-P45, 5 series) | kexchip.inf etc. | B I(6, 30) E |
+
+## Planned, not started
+
+Sound Blaster emulation for DOS games; NTFS/ext2 read; SMB2/3 client; Bluetooth; USB 3
+(xHCI98 as a component); Intel Wi-Fi (iwn/iwm); root certificate updater; RetroZilla;
+SDL runtimes; command-line tools (7z, curl...); virtual CD; software MIDI; screen
+capture; UEFI GOP framebuffer; developer SDK; update service.
+
+## Test tools
+
+tests/bench/drvtest.py (driver cases), tests/vm/guestvm.py + guesttest.py (agent-driven
+VM), tests/display/vesatest.py (D3DTEST), tests/storage/*, tests/touch/*, tests/power/
+idletest.py, tests/usb/qemu-usb-audio-hs.patch, tests/display/ilk-vga.patch.

@@ -5,6 +5,10 @@ Dell Latitude E6510). Branch `renaissance`, pushed as `main`.
 
 ## Before you work
 
+0. Read `docs/INVENTORY.md`: everything KernelExEx already has and how far each part is.
+   Never propose something as new without checking it there. Update it in the same
+   commit whenever a component is added, ships, passes a test or gets a hardware result
+   (user's rule, 2026-12-01).
 1. Read `docs/WIN98.md`, the project's memory of how Windows 98 behaves and how our
    toolchain and test rig work, at least the sections for the area you touch. Add every
    new confirmed finding to it as you go (short, with where it was shown). This is how we
