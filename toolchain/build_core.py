@@ -680,6 +680,25 @@ def build_kexdiag(b: Build):
          "0x0001003F,0x0001003C,0x00010041,0x00030001,0x00030004,0x00030008,0x00030009,0x000C0003,0x00010053,0x00010055,0x0001006C"])
 
 
+def build_kexidle(b: Build):
+    """KEXIDLE.VXD + kexidle.exe: halt the CPU when Windows is idle (drivers/power)."""
+    d = ROOT / "drivers/power"
+    flags = ["-mgeneral-regs-only", "-fno-jump-tables", "-mno-stack-arg-probe", "-fno-builtin", "-ffreestanding"]
+    objs = b.compile("kexidle", [d / "kexidle.c"], flags)
+    defs = b.obj / "defs" / "kexidle.def"
+    defs.parent.mkdir(parents=True, exist_ok=True)
+    defs.write_text("LIBRARY KEXIDLE.dll\nEXPORTS\n    KEXIDLE_DDB @1 DATA\n")
+    pe = b.link("kexidle", objs, [], base="0x10000000", entry="KEXIDLE_CTRL", defs=defs, ext=".pe")
+    out = run([sys.executable, ROOT / "toolchain/vxd/le_link.py", pe, b.out / "KEXIDLE.VXD", "--name", "KEXIDLE",
+               "--description", "KernelExEx CPU idle"])
+    print("  " + out.strip())
+    # no VMM services at all: HLT only
+    run([sys.executable, ROOT / "toolchain/vxd/check_vxd.py", pe, b.out / "KEXIDLE.VXD", "--allow", "0x00010000"])
+    e = ROOT / "kexidle"
+    objs = b.compile("kexidlex", [e / "kexidle.c"], ["-D_WIN32_WINNT=0x0400", *COMPAT])
+    b.link("kexidle", objs, ["kexcrt", "kernel32"], base="0x400000", entry="entrypoint", kind="exe")
+
+
 def build_kextouch_exe(b: Build):
     """kextouch.exe: KEXTOUCH.VXD's helper (wheel events, settings window, report)."""
     d = ROOT / "kextouch"
@@ -779,7 +798,7 @@ STEPS = {"kexcrt": build_kexcrt, "k32ord": build_k32ord, "core": build_core, "ge
          "kexbases": build_kexbases, "kexbasen": build_kexbasen, "sheet": build_sheet, "kexCOM": build_kexcom,
          "auxiliary": build_auxiliary, "verify": build_verify, "vxd": build_vxd,
          "kexwifi": build_kexwifi, "kexvmm": build_kexvmm, "kexfatp": build_kexfatp, "kexramt": build_kexramt, "kexram": build_kexram, "kexfat": build_kexfat,
-         "kexacpi": build_kexacpi, "kexpower": build_kexpower, "kexmem": build_kexmem, "kexinfo": build_kexinfo, "kexkeys": build_kexkeys, "kextouch": build_kextouch, "kexdiag": build_kexdiag, "kextouchx": build_kextouch_exe, "kexmedia": build_kexmedia, "kexpatch": build_kexpatch}
+         "kexacpi": build_kexacpi, "kexpower": build_kexpower, "kexmem": build_kexmem, "kexinfo": build_kexinfo, "kexkeys": build_kexkeys, "kextouch": build_kextouch, "kexdiag": build_kexdiag, "kexidle": build_kexidle, "kextouchx": build_kextouch_exe, "kexmedia": build_kexmedia, "kexpatch": build_kexpatch}
 
 
 def main():

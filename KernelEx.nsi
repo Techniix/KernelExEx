@@ -671,6 +671,7 @@ LangString DESC_KEXNVME ${LANG_ENGLISH} "NVMe SSDs: M.2 NVMe drives and PCIe SSD
 LangString DESC_KEXACPI ${LANG_ENGLISH} "For laptops: shows the battery's charge and time left on the taskbar, warns when it runs low, and can shut down when it is nearly empty or turn the screen off when the lid closes. For laptops whose battery Windows 98 cannot read (most from 2005 on). Not needed on a desktop."
 LangString DESC_KEXTOUCH ${LANG_ENGLISH} "For laptops: ALPS touchpads get tap-to-click, two-finger and edge scrolling; TrackPoints scroll with the middle button; other PS/2 mice get the wheel. Replaces the standard PS/2 mouse driver (uninstalling puts it back). Settings in the Start menu."
 LangString DESC_KEXINFO ${LANG_ENGLISH} "A hardware report (Start menu: Hardware report): every device with its IDs, driver, problems and resources, the firmware, and the KernelExEx driver logs, in C:\KEXINFO.TXT for bug reports."
+LangString DESC_KEXIDLE ${LANG_ENGLISH} "Lets the processor rest when Windows has nothing to do (Windows 98 keeps it busy otherwise): a cooler, quieter computer and a longer battery life. Runs kexidle.exe at start-up; kexidle /stop ends it."
 LangString DESC_KEXKEYS ${LANG_ENGLISH} "Makes laptop Fn volume/mute keys and USB keyboard media keys work: volume up/down and mute change the master volume; play/stop/next/previous control Winamp."
 LangString DESC_KEXMEMX ${LANG_ENGLISH} "Lets Windows 98 SE use up to 2 GB of RAM by patching its memory manager (VMM32.VXD; the original is kept and comes back when this is removed). Builds on Rudolph R. Loew's PATCHMEM. Experimental, tested in an emulator: if Windows does not start afterwards, start from the KernelExEx install stick, which offers to undo it."
 LangString DESC_KEXMEMA ${LANG_ENGLISH} "Like 'Use up to 2 GB', but for all the RAM Windows can address: up to about 3.5 GB (a 32-bit PC maps the rest above 4 GB). Tested in an emulator with 2, 3 and 3.5 GB. Same patch, same undo."
@@ -1084,6 +1085,18 @@ Section /o "Touchpad and TrackPoint (PS/2)" SECKEXTOUCH
   WriteRegStr HKLM "Software\KernelEx\Components" "KexTouch" "1"
   SetRebootFlag true
   kextouch_end:
+SectionEnd
+
+Section "CPU idle (cooler, quieter, longer on battery)" SECKEXIDLE
+  ;KEXIDLE.VXD + kexidle.exe: an idle-priority thread halts the CPU (HLT) through the
+  ;VxD whenever nothing else runs; Windows 98 without ACPI power management spins
+  ;instead (drivers/power/kexidle.c)
+  !insertmacro KexUpd "kexidle\KEXIDLE.VXD" "$SYSDIR" "KEXIDLE.VXD"
+  !insertmacro KexUpd "kexidle\kexidle.exe" "$SYSDIR" "kexidle.exe"
+  SetOutPath "$INSTDIR"
+  WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Run" "KexIdle" '"$SYSDIR\kexidle.exe"'
+  Exec '"$SYSDIR\kexidle.exe"'
+  WriteRegStr HKLM "Software\KernelEx\Components" "KexIdle" "1"
 SectionEnd
 
 Section /o "Multimedia keys (volume, mute, media)" SECKEXKEYS
@@ -1553,6 +1566,7 @@ SectionEnd
   !insertmacro MUI_DESCRIPTION_TEXT ${SECKEXTOUCH} $(DESC_KEXTOUCH)
   !insertmacro MUI_DESCRIPTION_TEXT ${SECKEXINFO} $(DESC_KEXINFO)
   !insertmacro MUI_DESCRIPTION_TEXT ${SECKEXKEYS} $(DESC_KEXKEYS)
+  !insertmacro MUI_DESCRIPTION_TEXT ${SECKEXIDLE} $(DESC_KEXIDLE)
   !insertmacro MUI_DESCRIPTION_TEXT ${SECKEXMEM} $(DESC_KEXMEM)
   !insertmacro MUI_DESCRIPTION_TEXT ${SECKEXMEMX} $(DESC_KEXMEMX)
   !insertmacro MUI_DESCRIPTION_TEXT ${SECKEXMEMA} $(DESC_KEXMEMA)
@@ -1929,6 +1943,13 @@ Section "Uninstall"
     DeleteRegValue HKLM "Software\KernelEx\Components" "KexTouchOldDriver"
     DeleteRegValue HKLM "Software\KernelEx\Components" "KexTouchOldIni"
   un_kextouch_done:
+  ReadRegStr $0 HKLM "Software\KernelEx\Components" "KexIdle"
+  StrCmp $0 "1" 0 un_kexidle_done
+    DeleteRegValue HKLM "Software\Microsoft\Windows\CurrentVersion\Run" "KexIdle"
+    Exec '"$SYSDIR\kexidle.exe" /stop'
+    Delete /REBOOTOK "$SYSDIR\kexidle.exe"
+    Delete /REBOOTOK "$SYSDIR\KEXIDLE.VXD"
+  un_kexidle_done:
   ReadRegStr $0 HKLM "Software\KernelEx\Components" "KexKeys"
   StrCmp $0 "1" 0 un_kexkeys_done
     DeleteRegValue HKLM "Software\Microsoft\Windows\CurrentVersion\Run" "KexKeys"

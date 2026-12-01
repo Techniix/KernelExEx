@@ -426,7 +426,7 @@ drivers for USB devices and the drivers for hardware found (decision 19).
 | Virtual CD drive | ISO/CUE mounting | planned | to be decided |
 | Software MIDI | FluidSynth + SoundFont | planned | to be decided |
 | Sound Blaster emulation | DOS games, Control Panel applet | planned | to be decided |
-| CPU idle driver | HLT when idle | planned | to be decided |
+| CPU idle driver | HLT when idle (KEXIDLE.VXD + kexidle.exe) | test build 36 | QEMU: host CPU at the idle desktop 48% -> 10% |
 | Screen capture | Print Screen snipping tool | planned | to be decided |
 | UEFI boot (CSMWrap) | legacy BIOS on UEFI-only boards | research | to be decided |
 | Install media patcher | patched 98 ISO/USB: KernelExEx in setup, BIOS + UEFI boot | planned, last | n/a (separate tool) |

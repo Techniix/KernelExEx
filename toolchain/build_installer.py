@@ -140,6 +140,8 @@ LAYOUT = {
     "drivers/touch/KEXTOUCH.VXD": "core:KEXTOUCH.VXD",
     "drivers/touch/kextouch.exe": "core:kextouch.exe",
     "kexkeys/kexkeys.exe": "core:kexkeys.exe",
+    "kexidle/KEXIDLE.VXD": "core:KEXIDLE.VXD",
+    "kexidle/kexidle.exe": "core:kexidle.exe",
     "kexinfo/kexinfo.exe": "core:kexinfo.exe",
     "kexinfo/KEXVBE.COM": "core:KEXVBE.COM",
     "kexinfo/KEXDIAG.VXD": "core:KEXDIAG.VXD",
