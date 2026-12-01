@@ -80,6 +80,41 @@ int kexos_timer(kx_u32 ms, void (*fn)(void *ref), void *ref)
 	return 0;
 }
 
+/* ---- V86 software interrupt hook (Hook_V86_Int_Chain) ---- */
+static int (*v86_fn)(struct kexos_crs *);
+
+__attribute__((used)) static int v86_fire(struct kexos_crs *c)
+{
+	return v86_fn ? v86_fn(c) : 1;
+}
+
+/* VMM calls with EAX = interrupt, EBX = VM, EBP = client registers; carry clear
+   = served, set = on to the next handler */
+__attribute__((naked)) static void v86_thunk(void)
+{
+	__asm__("pushal\n\tpushl %ebp\n\tcall _v86_fire\n\taddl $4, %esp\n\t"
+	        "testl %eax, %eax\n\tpopal\n\tjnz 1f\n\tclc\n\tret\n1:\n\tstc\n\tret");
+}
+
+int kexos_v86_int_hook(int n, int (*fn)(struct kexos_crs *c))
+{
+	kx_u32 cf, a = (kx_u32) n, s = (kx_u32) v86_thunk;
+	if (v86_fn)
+		return -1;
+	v86_fn = fn;
+	/* Hook_V86_Int_Chain: EAX = interrupt, ESI = hook; carry on error */
+	__asm__ __volatile__("int $0x20\n\t.long 0x00010041\n\tsbbl %0, %0"
+	                     : "=r"(cf), "+a"(a), "+S"(s)
+	                     :
+	                     : "ebx", "ecx", "edx", "edi", "memory", "cc");
+	if (cf)
+	{
+		v86_fn = 0;
+		return -1;
+	}
+	return 0;
+}
+
 /* ---- interrupts (VPICD) ---- */
 #define NIRQ 2
 struct vid

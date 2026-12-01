@@ -56,6 +56,18 @@ int kexos_timer(kx_u32 ms, void (*fn)(void *ref), void *ref);
  *      The backend sends the EOI. Returns a handle, 0 on failure. ---- */
 kx_u32 kexos_irq_attach(int irq, int shared, int (*isr)(void *ref), void *ref);
 void kexos_irq_mask(kx_u32 h, int masked);
+
+/* V86 software interrupts (Hook_V86_Int_Chain): fn gets the client registers
+   (VMM's Client_Reg_Struc) and returns 0 if it served the call (not chained). One
+   hook per driver; VxD only. */
+struct kexos_crs
+{
+	kx_u32 edi, esi, ebp, res0, ebx, edx, ecx, eax, error, eip;
+	kx_u16 cs, cs_pad;
+	kx_u32 eflags, esp;
+	kx_u16 ss, ss_pad;
+};
+int kexos_v86_int_hook(int n, int (*fn)(struct kexos_crs *c));
 /* WDM backend: attach to the CmResourceTypeInterrupt descriptor of the translated
    resources (IRP_MN_START_DEVICE); detach at stop/remove */
 kx_u32 kexos_irq_attach_wdm(void *desc, int (*isr)(void *ref), void *ref);

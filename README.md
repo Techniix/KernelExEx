@@ -271,7 +271,9 @@ list.
     and charging state.
 41. **Graphics** (decided): a universal framebuffer display driver (VESA
     VBE, and a UEFI GOP handover for machines without legacy BIOS) for any
-    modern card at native resolution in 32-bit colour. Then accelerated 2D
+    modern card at native resolution in 32-bit colour. Since test build 34 this
+    is ages2001's WINVBE (GPLv3, shipped as a separate program) with our Intel
+    HD laptop-panel patch (`drivers/display/build_winvbe.sh`). Then accelerated 2D
     and mode setting from the BSD graphics drivers (FreeBSD/OpenBSD `drm`,
     which are ports of Linux DRM under MIT/BSD terms) through the
     compatibility layer. 3D acceleration on modern GPUs is investigated last,
@@ -429,7 +431,8 @@ drivers for USB devices and the drivers for hardware found (decision 19).
 | UEFI boot (CSMWrap) | legacy BIOS on UEFI-only boards | research | to be decided |
 | Install media patcher | patched 98 ISO/USB: KernelExEx in setup, BIOS + UEFI boot | planned, last | n/a (separate tool) |
 | More hardware | chipset INFs, EHCI, SD, serial, sensors | planned | to be decided |
-| Framebuffer display driver | VBE / GOP | planned | to be decided |
+| VESA display driver | WINVBE (ages2001, GPLv3, separate program) + our Intel HD native panel mode; DirectDraw, software D3D7, OpenGL 2.1 | test build 34 | QEMU (std VGA, Ironlake look-alike) |
+| UEFI GOP framebuffer | for machines without a legacy BIOS | planned | to be decided |
 | Developer SDK | headers, import libraries, porting guide | planned | to be decided |
 
 ## Disk speed to expect

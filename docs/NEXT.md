@@ -111,3 +111,9 @@ From Dell's setup guide and reviews (to confirm with kexinfo on the machine):
   the CD drive and no -nodefaults it starts, but then asks to restart for new hardware,
   which upsets the scripted wizard. The Ricoh change is Ricoh-only (QEMU's sdhci-pci is
   1B36:0007), so the test would not have exercised it anyway. Fix the base image next.
+- kextouch + a DOS program calling INT 15h AX=C201h (as DOS mouse drivers do) ended in
+  fatal exception 0E in SHELL (builds up to 34; tests/touch/int15test.py; MSMOUSE was
+  fine). kextouch now answers INT 15h C2xx itself (WINUSB's idea), hooked 30 s after
+  start so its handler runs before VMOUSE's/SHELL's: the test passes. Base image for
+  such tests: /home/claude/vm/settled-cirrus-pcnet.img (net-pci.img settled on the
+  Cirrus + PCnet + CD machine, no -nodefaults).

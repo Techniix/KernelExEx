@@ -243,6 +243,8 @@ static int isr(void *ref)
    within 2 ms: a burst of packets, about 50 times a second (the idea of a
    timer fallback as in ages2001's WINUSB, which also drains the aux port
    outside its interrupt) */
+static int int15(struct kexos_crs *c);
+
 static void poll_aux(void)
 {
 	struct tp_out o;
@@ -270,9 +272,20 @@ static void poll_aux(void)
 static void tick(void *ref)
 {
 	struct tp_out o;
+	static int hooked;
 	(void) ref;
 	if (!running)
 		return;
+	/* INT 15h: hooked once Windows runs, not at our init: a hook chain runs the
+	   newest hook first, and the handlers VMOUSE and SHELL add while Windows
+	   starts must not see these calls first (with them first, a DOS program's
+	   INT 15h AX=C201h ended in a SHELL page fault, fatal exception 0E) */
+	if (!hooked && kexos_ms() > 30000)
+	{
+		hooked = 1;
+		if (kexos_v86_int_hook(0x15, int15))
+			kexos_log(&klog, "kextouch: INT 15h not hooked\n");
+	}
 	if (!polling)
 	{
 		static kx_u32 last_irqs, stuck;
@@ -335,6 +348,54 @@ static int start_device(void)
 #define MIF_DETECTED 0x0004
 #define MIF_NOIRQ 0x0080     /* VMOUSE must not virtualize the IRQ: we do */
 #define VMD_TYPE_PS2 4
+
+/* INT 15h AH=C2h, the BIOS pointing-device interface, from MS-DOS programs and
+ * DOS mouse drivers in DOS boxes: while the pad is ours, answer every call
+ * without touching it. A BIOS reset or rate change would put the pad back into
+ * its 3-byte mouse mode under our absolute-mode parser. The DOS program gets no
+ * data this way (Windows' own VMOUSE serves DOS boxes through INT 33h). The idea
+ * is from ages2001's WINUSB, which answers these calls for the same reason. */
+static kx_u32 n_bioscalls;
+
+static int int15(struct kexos_crs *c)
+{
+	kx_u8 al = (kx_u8) c->eax, bh = (kx_u8) (c->ebx >> 8);
+	if (!running || ((c->eax >> 8) & 0xFF) != 0xC2)
+		return 1;
+	if (!n_bioscalls++)
+		kexos_log(&klog, "kextouch: pointing device BIOS call %x answered (the pad stays ours)\n",
+		          c->eax & 0xFFFF);
+	switch (al)
+	{
+	case 0x00:   /* enable / disable */
+	case 0x02:   /* sample rate */
+	case 0x03:   /* resolution */
+	case 0x05:   /* initialise interface */
+	case 0x07:   /* set the far call handler */
+		break;
+	case 0x01:   /* reset: BH = device id 0, BL = AAh (self test passed) */
+		c->ebx = (c->ebx & 0xFFFF0000u) | 0x00AA;
+		break;
+	case 0x04:   /* device type: 0, a standard mouse */
+		c->ebx &= 0xFFFF00FFu;
+		break;
+	case 0x06:   /* BH 0: status; 1, 2: scaling */
+		if (bh == 0)
+		{
+			c->ebx = (c->ebx & 0xFFFFFF00u) | 0x20;   /* enabled, 1:1, no buttons */
+			c->ecx = (c->ecx & 0xFFFFFF00u) | 2;      /* 4 counts per mm */
+			c->edx = (c->edx & 0xFFFFFF00u) | 100;    /* 100 reports a second */
+		}
+		break;
+	default:
+		c->eax = (c->eax & 0xFFFF00FFu) | 0x0100;   /* AH 1: invalid function */
+		c->eflags |= 1;
+		return 0;
+	}
+	c->eax &= 0xFFFF00FFu;   /* AH 0: success */
+	c->eflags &= ~1u;
+	return 0;
+}
 
 static int mouse_init(kx_u32 *mi)
 {
