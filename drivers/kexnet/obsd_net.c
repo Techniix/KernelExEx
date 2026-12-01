@@ -146,6 +146,8 @@ typedef struct kexnet_adapter
 	struct usbd_device *udev;
 	struct kexbsd_work start_work, flags_work, watchdog_work;
 	volatile int want_flags;
+	int last_flags;             /* the flags last asked for (apply_flags) */
+	int retry_ticks;            /* check-for-hang beats an UP interface has not run */
 	struct kexbsd_work bringup_work;
 	int beats;
 	volatile int bringup_pending;
@@ -1256,6 +1258,7 @@ static void apply_flags(KEXNET_ADAPTER *a, int flags)
 	memset(&ifr, 0, sizeof(ifr));
 	if (a->wifi_off)
 		flags = 0;
+	a->last_flags = flags;
 	a->ifp->if_flags = (a->ifp->if_flags & ~(IFF_UP | IFF_PROMISC | IFF_ALLMULTI)) | flags;
 	ifr.ifr_flags = a->ifp->if_flags;
 	a->ifp->if_ioctl(a->ifp, SIOCSIFFLAGS, (caddr_t) &ifr);
@@ -1653,6 +1656,23 @@ static BOOLEAN NTAPI mp_check_hang(NDIS_HANDLE ctx)
 		a->wifi_ctl_work.arg = a;
 		kexbsd_worker_post(a->worker, &a->wifi_ctl_work);
 	}
+	/* asked to be up but not running (a driver's init failed: a radio switched off by
+	 * its hardware switch, athn's EPERM; a device that was slow to answer): try again
+	 * every 6 s, so turning the switch on works without a restart */
+	if ((a->last_flags & IFF_UP) && !a->wifi_off && a->worker && !(a->ifp->if_flags & IFF_RUNNING) &&
+	    !a->bringup_pending)
+	{
+		if (++a->retry_ticks >= 3)
+		{
+			a->retry_ticks = 0;
+			a->want_flags = a->last_flags;
+			a->flags_work.fn = flags_work;
+			a->flags_work.arg = a;
+			kexbsd_worker_post(a->worker, &a->flags_work);
+		}
+	}
+	else
+		a->retry_ticks = 0;
 	/* OpenBSD's if_timer watchdog, at NDIS's two-second cadence */
 	if (a->ifp->if_timer > 0)
 	{
