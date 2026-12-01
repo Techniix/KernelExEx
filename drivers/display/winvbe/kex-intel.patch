@@ -49,7 +49,7 @@
  void surf_from_dev(SURF *s, LPVOID lpDev);
 --- a/SRC/drv/intel.c
 +++ b/SRC/drv/intel.c
-@@ -0,0 +1,269 @@
+@@ -0,0 +1,278 @@
 +/*
 + * intel.c - the native resolution of laptop panels on Intel HD graphics with a
 + * PCH (Ironlake, Sandy Bridge, Ivy Bridge), for video BIOSes that do not list
@@ -91,6 +91,7 @@
 +#define PF_WIN_SZ(p)  (0x68074UL + (DWORD)(p) * 0x800)
 +#define PF_CTL(p)     (0x68080UL + (DWORD)(p) * 0x800)
 +#define PCH_LVDS      0xE1180UL
++#define WM1_LP        0x45108UL   /* WM2_LP 4510Ch, WM3_LP 45110h: bit 31 = enabled */
 +
 +#define ENABLE        0x80000000UL
 +/* MODEINFO.attr bit of the modes this file adds (VBE defines bits 0-9) */
@@ -293,6 +294,14 @@
 +    wr(DSPSURF(pipe), surf);
 +    (void)rd(DSPSURF(pipe));
 +    start_ofs = 0;
++    /* the plane now fetches every panel pixel (the BIOS's watermarks were worked out
++       for the smaller carrier mode, scaled up): the low-power watermarks off, as
++       Linux's i915 does around mode changes; it costs only memory self-refresh */
++    {
++        DWORD r;
++        for (r = WM1_LP; r <= WM1_LP + 8; r += 4)
++            wr(r, rd(r) & ~ENABLE);
++    }
 +    DBG("intel: native %ux%u pitch %u surface %lx\n", nat_w, nat_h, g.mi.lpitch, surf);
 +    return 1;
 +}
