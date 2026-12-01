@@ -65,6 +65,26 @@ CASES = {
         # setup's DevicePath), then asks to restart: no wizard
         "install": "inf",
     },
+    "usbcom": {
+        "what": "usb-wdm-free's usbcom on QEMU's USB serial adapter (FTDI) on UHCI: a Win32 program writes to its COM port",
+        "nic": "user,model=pcnet",
+        "qemu": ["-usb", "-device", "usb-serial,chardev=ser0", "-chardev", "file,id=ser0,path={work}/com.out"],
+        # QEMU's adapter is an FT232R (0403:6001), which usbcom's INF leaves to FTDI's own
+        # driver: the test's copy of the INF lists it too (usbcom drives the FTDI family)
+        "files": ["/home/claude/build/usbwdm/usbcom/USBCOM.SYS", "/home/claude/build/usbwdm/usbcom/USBCOMV.VXD",
+                  "{work}/usbcom.inf", "/home/claude/build/usbwdm/usbcom/USBCOMP.INF"],
+        "prepare": "usbcom_inf",
+        "expect": [],
+        "forbid": [],
+        "wait": 150,
+        "play": False,
+        "bat": "@C:\\COMWRITE.EXE",
+        "batfiles": ["{work}/comwrite.exe"],
+        "hostfile": "{work}/com.out",
+        "hostexpect": r"KEXHELLO COM\d",
+        "install": "inf",
+        "wizard_pages": 14,   # Windows' UHCI driver first, then the adapter
+    },
     "em-wiz": {
         "what": "as em, installed through the wizard's Have Disk (no restart before the driver runs)",
         "nic": "user,model=e1000",
@@ -281,15 +301,28 @@ def main():
                 p = cands[-1]
             files.append(p)
         else:
-            files.append(Path(f))
+            files.append(Path(f.format(work=work)))
+    if case.get("prepare") == "usbcom_inf":
+        t = Path("/home/claude/build/usbwdm/usbcom/USBCOM.INF").read_bytes()
+        t = t.replace(b"%Generic%=UsbCom,USB\\Class_02&SubClass_02",
+                      b"%FtdiX%=UsbCom,USB\\VID_0403&PID_6001\r\n%Generic%=UsbCom,USB\\Class_02&SubClass_02")
+        assert b"PID_6001" in t
+        (work / "usbcom.inf").write_bytes(t)
     # a writable copy of the base image with C:\KEXDRV
     raw = work / "disk.img"
     subprocess.run(["cp", "--sparse=always", str(BASE), str(raw)], check=True)
     mtools("mmd", "-i", f"{raw}@@{OFF}", "::/KEXDRV")
     for f in files:
         mtools("mcopy", "-o", "-i", f"{raw}@@{OFF}", str(f), "::/KEXDRV/")
-    if case.get("ping"):
-        (work / "pingt.bat").write_bytes(b"@ping -n 4 10.0.2.2 > C:\\PING.TXT\r\n")
+    if case.get("ping") or case.get("bat"):
+        bat = case.get("bat", "@ping -n 4 10.0.2.2 > C:\\PING.TXT").encode() + b"\r\n"
+        for f in case.get("batfiles", []):
+            if f.endswith("comwrite.exe") and not Path(f.format(work=work)).exists():
+                work.mkdir(parents=True, exist_ok=True)
+                subprocess.run(["i686-w64-mingw32-gcc", "-O2", "-nostdlib", "-Wl,-e,_start@0", "-Wl,--subsystem,windows",
+                                "-o", f.format(work=work), str(ROOT / "tests/usb/comwrite.c"), "-lkernel32"], check=True)
+            mtools("mcopy", "-o", "-i", f"{raw}@@{OFF}", f.format(work=work), "::/")
+        (work / "pingt.bat").write_bytes(bat)
         mtools("mcopy", "-o", "-i", f"{raw}@@{OFF}", str(work / "pingt.bat"), "::/PINGT.BAT")
         (work / "ping.reg").write_bytes(b"REGEDIT4\r\n\r\n[HKEY_LOCAL_MACHINE\\Software\\Microsoft\\Windows\\"
                                         b"CurrentVersion\\Run]\r\n\"KexPing\"=\"C:\\\\PINGT.BAT\"\r\n")
@@ -347,9 +380,17 @@ def main():
             vm.shot(work / "found.png")
             # the New Hardware wizard, if it shows: Next (search), Next (found ours),
             # Next (copy), Finish; then the restart question: yes
-            for i in range(4):
+            # (several devices: one wizard after the other; on until the screen stays the same)
+            from PIL import Image, ImageChops
+            prev, still = None, 0
+            for i in range(case.get("wizard_pages", 4)):
                 vm.key("ret", 15)
                 vm.shot(work / f"wiz{i}.png")
+                im = Image.open(work / f"wiz{i}.png").convert("RGB")
+                still = still + 1 if prev is not None and ImageChops.difference(prev, im).getbbox() is None else 0
+                prev = im
+                if still >= 2:
+                    break
             vm.key("y", 200)
             first_start_hang()
             vm.key("ret", 1)
@@ -383,7 +424,7 @@ def main():
             vm.type("sndrec32 /play /close C:\\WINDOWS\\MEDIA\\TADA.WAV")
             vm.key("ret", 40)
             vm.shot(work / "play.png")
-        if case.get("ping"):
+        if case.get("ping") or case.get("bat"):
             # traffic through the driver: Windows' ping to QEMU's user-network gateway.
             # Windows binds TCP/IP to the new adapter and asks to restart once more: yes
             # (C:\\PINGT.BAT runs at every start from the Run key: no typing into dialogs)
@@ -403,6 +444,12 @@ def main():
         if peak < 1000:
             fails.append("no sound in the captured audio")
     fails += [f"found: {f}" for f in case["forbid"] if re.search(f, text)]
+    if case.get("hostfile"):   # what the batch file sent through the device, as the host saw it
+        hf = Path(case["hostfile"].format(work=work))
+        got = hf.read_bytes() if hf.exists() else b""
+        print(f"{hf.name}: {got[:200]!r}")
+        if not re.search(case["hostexpect"].encode(), got):
+            fails.append(f"{hf.name}: no {case['hostexpect']}")
     if case.get("ping"):
         subprocess.run([sys.executable, str(VM / "fatclean.py"), str(raw), str(OFF)], capture_output=True)
         out = subprocess.run(["mtype", "-i", f"{raw}@@{OFF}", "::/PING.TXT"], capture_output=True).stdout

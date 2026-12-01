@@ -17,7 +17,7 @@ decide how a project can be used:
 | ages2001/WINDISK, AHCINT, IDENT | IDE/AHCI/NVMe/SD for 9x/NT | GPLv3 | compared with kexahci (handoff, COMRESET, SUD/POD: ours has them); RAID-metadata hiding is an idea for later |
 | andrew-hoffman/WDMHDA | HD Audio WDM driver for 98SE/ME | MIT | PCI quirks (Intel PCH no-snoop, ICH6/7 link mode, ATI/nVidia snoop, TCSEL) in kexhda; next: its codec quirks and multi-codec links (HDMI audio) |
 | yeokm1/xhci98 | xHCI (USB 3.x, USB4) host controller driver for 98SE-10 | GPL-2.0-or-later (Stor98 NVMe: BSD-3) | candidate component for xHCI-only machines (the E6510 has none); its build needs MSVC 6 + the Windows 2000 DDK, which we do not use: port it to our mingw WDM toolchain first |
-| yeokm1/usb-wdm-free | free USB class drivers (audio, MIDI, webcam, Ethernet, serial, printing, AX88179) | GPLv2 | candidates beside kexehci (needs isochronous transfers for audio/webcams) |
+| yeokm1/usb-wdm-free | free USB class drivers (audio, MIDI, webcam, Ethernet, serial, printing, AX88179) | GPLv2 | shipped (build 38) as the project's own builds, separate component "More USB devices" (toolchain/fetch_usbwdm.py, SHA-256 checked); usbcom tested (QEMU FTDI on UHCI). Not taken: uac1, cdcnet (our kexcdce/kexrndis), xpad98 (our kexpad: compare). Porting to our toolchain: later |
 | JHRobotics/vmdisp9x | VM/VESA display drivers | MIT | our earlier VESA driver; source of our Intel code |
 | JHRobotics/softgpu, mesa9x, wine9x | Mesa (current, llvmpipe) and Wine's D3D for 9x | MIT / LGPL | later: newer OpenGL and D3D8/9 on top of a display driver |
 | michaeldale/velocity9x | S3 ViRGE/Trio accelerated driver | see repo | not for our hardware yet |

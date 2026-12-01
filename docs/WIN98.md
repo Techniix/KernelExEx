@@ -1,0 +1,144 @@
+# What we know about Windows 98 (and how we work with it)
+
+The project's memory: facts about Windows 98 SE / ME internals, driver models, setup, and
+our own toolchain and test rig that cost time to find out. **Read the section for the area
+before working on it; add every new finding the moment it is confirmed** (one or two lines,
+with where it was shown: a test, a commit, a log). Wrong entries are corrected, not left.
+Rules and procedures are in `CLAUDE.md`; this file is facts.
+
+## Device installation and the INF folder
+
+- Windows offers a driver only to a device it has not met. A device met without a driver
+  (wizard finished with none, or "Finish" on "driver not found") is problem 28 / ConfigFlags
+  0x40 and is never offered one again. Setting CONFIGFLAG_REINSTALL (0x20) does not help:
+  Windows sets 0x40 again. What works: delete its `HKLM\Enum\<bus>\<id>` key (and the INF
+  index below); it is new at the next start. `kexinfo /reinstall` does this for devices our
+  INFs list (`/ahci`: AHCI controllers too, `/all`: every disk controller).
+- Esc in the New Hardware wizard does not set problem 28; finishing it with no driver does.
+- Windows looks for INFs by itself only in `%WINDIR%\INF`, not `INF\OTHER` (that is where it
+  copies Have-Disk INFs). It keeps an index, `INF\DRVIDX.BIN` + `DRVDATA.BIN`: delete both
+  after adding an INF, or the new INF is not seen.
+- Setup's way (`toolchain/infother.py`): the INF without its CopyFiles, as
+  `INF\KernelExEx<name>.inf`, the files copied by setup where the INF would have put them.
+  Then Windows installs the device by itself (no source-disk prompt). A plain INF in the
+  INF folder whose files are not in place asks for "KernelExEx drivers disk".
+- Device Manager names: devices met without a driver show as "PCI Card" etc.
+- The display: a root-enumerated legacy display devnode (e.g. `*PNP0905`, a Cirrus the
+  image was installed on) stays and the VDD picks it first; its miniVDD then fails
+  ("VDD: miniVDD failed to load", `LoadFail = DISPLAY.drv code 0002`) and Windows falls
+  back to VGA. Remove `HKLM\Enum\Root\*PNP0905` when the card is gone.
+- BOOTLOG.TXT on Korean Windows is not plain ASCII-searchable with `grep`; use `strings`.
+
+## Registry
+
+- `REGEDIT.EXE /L:C:\WINDOWS\SYSTEM.DAT /R:C:\WINDOWS\USER.DAT file.reg` in AUTOEXEC.BAT
+  (real mode) imports before Windows starts; `/D key` deletes a key. REGEDIT4 `"Value"=-`
+  deletes a value. Real-mode REGEDIT is the reliable way to script the registry in tests.
+- Registry writes reach SYSTEM.DAT only at a clean shutdown; killing the VM loses them.
+- `tests/tools/w9xreg.py` reads CREG/RGDB records offline (by key name, not full path).
+- `HKLM\Software\Microsoft\Windows\CurrentVersion\Run` runs at every log-on; `RunOnce` once.
+  A batch file run from there is the reliable way to run something in a test (typing into the
+  Run dialog is flaky).
+
+## VxDs (ring 0)
+
+- Dynamic VxD control procs: return carry clear for success. Our convention
+  (`KEXTOUCH_CTRL`, `KEXDIAG_CTRL`, `KEXIDLE_CTRL`): the C dispatch returns 0 for success,
+  1 for failure; for W32_DEVICEIOCONTROL (0x23) it returns the Win32 error code and the
+  thunk clears carry. Returning 1 from Sys_Dynamic_Device_Init = load fails (error 2).
+- `CreateFile("\\\\.\\NAME.VXD")` loads a dynamic VxD from SYSTEM; `\\.\NAME` (no .VXD)
+  opens one already loaded.
+- `_MapPhysToLinear` mappings cannot be undone: keep them, refuse Sys_Dynamic_Device_Exit.
+- Hook_V86_Int_Chain (VMM 0x0041) works for dynamic VxDs at any time. The newest hook runs
+  first. VMOUSE and SHELL hook INT 15h while Windows starts: a hook installed at our init
+  runs after theirs (kextouch hooks 30 s after start). Hook proc: EAX = int, EBX = VM,
+  EBP = client registers; carry clear = served.
+- Get_System_Time may not advance with interrupts off: never wait on it under cli.
+- VMM services our VxDs may call are listed per VxD in `toolchain/build_core.py`'s
+  check_vxd allow-lists; check_vxd also flags `CD 20` bytes that are not service calls
+  (an x8 SIB byte once looked like one: pad the data).
+- Windows 98 (APM, or no power management) spins in its idle loop; HLT from an
+  idle-priority thread through a VxD (KEXIDLE) lets the CPU rest. With ACPI, Windows 98
+  halts by itself.
+
+## Mouse: VMOUSE minidrivers, PS/2, the BIOS
+
+- A VMOUSE minidriver (kextouch) is named by the mouse devnode's `MouseDriver` value
+  (`Class\Mouse\0000`), with `mouse=*vmouse` in SYSTEM.INI [386Enh] (MSMOUSE:
+  `mouse=*vmouse, msmouse.vxd`).
+- The 8042 command byte bit 1 enables the aux (IRQ 12) interrupt; some BIOSes (E6510) leave
+  it off. Without IRQ 12 the pad can still be read by polling the aux port.
+- DOS programs and DOS mouse drivers call INT 15h AX=C2xxh (PS/2 BIOS). Under a VMOUSE
+  minidriver other than MSMOUSE that ended in fatal exception 0E in SHELL; answering the
+  calls in our own INT 15h hook fixes it (tests/touch/int15test.py).
+
+## Display
+
+- vmdisp9x's vesamini built with our toolchain loads as miniVDD but its .drv fails
+  DriverInit (LoadFail code 0); not pursued: we ship WINVBE.
+- WINVBE (ages2001): DIB-engine driver; registry `Config\0001\Display\Settings`
+  Resolution/BitsPerPixel; SYSTEM.INI [WINVBE] Debug=1 logs to port E9h (QEMU -debugcon).
+  It keeps the screen behind the VGA planes' memory (display start offset), with a shadow
+  buffer in RAM.
+- Intel Ironlake/SNB/IVB: register offsets and the native-panel "carrier mode" method are
+  in docs/research/intel-gfx.md. The BIOS's 4F07 (display start) knows only the carrier's
+  pitch: set DSPLINOFF directly. Panel widths that are not a multiple of 8 (1366) are fine
+  on hardware; QEMU's VGA renders them sheared.
+- 16-bit display driver code: 32-bit MMIO needs a `#pragma aux` with `mov eax,es:[bx]`
+  (a C DWORD access is two 16-bit accesses); reach offsets above 64 KB by moving a
+  selector's base.
+
+## Storage
+
+- Windows starts from an AHCI disk through the BIOS (MS-DOS compatibility mode) when no
+  protected-mode driver owns the controller; kexahci takes over once installed (test:
+  tests/storage/ahciboot.py). Recovery: delete `SYSTEM\IOSUBSYS\KEXAHCI.MPD` from DOS.
+- SCSI miniports: a buffer's linear address may not be mapped in the driver's context (a
+  DOS box's buffer): DMA to the physical pages from ScsiPortGetPhysicalAddress only.
+- SDHCI: one command per physical piece; SDMA boundary 512 KB; Ricoh needs the internal
+  clock on for a reset and no full reset with an empty slot. QEMU 8.2 cannot resume SDMA
+  after a boundary stop (QEMU master can).
+
+## Sound
+
+- WDM audio on 98 SE: PortCls; INF needs KS.Registration and WDMAUDIO.Registration;
+  sbemul.sys gives DOS boxes Sound Blaster emulation (our INFs include it).
+- Intel PCH HD Audio (3B56 etc.): clear no-snoop (PCI 78h bit 11) or the controller reads
+  stale buffer data. Other chipset fixes: kexhda.c pci_quirks (after WDMHDA / Linux).
+
+## Networking (NDIS + kexbsd)
+
+- A new network adapter makes Windows bind TCP/IP and ask for another restart; ping only
+  after that restart.
+- QEMU user networking: gateway 10.0.2.2 answers ping.
+
+## Toolchain facts
+
+- Our VxDs: mingw + toolchain/vxd/le_link.py (LE) + check_vxd.py. WDM drivers:
+  toolchain/wdm (our own SDK in /home/claude/build/sdk). 16-bit drivers: Open Watcom 2
+  (/home/claude/ow; some projects hard-code /opt/watcom: symlink).
+- Python on CRLF files: open in binary or keep newline='' or patches balloon.
+- `wmake -a` can hang; delete objects instead.
+- Projects built with MSVC 6 + Microsoft DDKs (xhci98, usb-wdm-free): we do not use those
+  tools; port or ship the project's own builds as a separate component.
+
+## Test rig (QEMU)
+
+- Base image: /home/claude/vm/settled-cirrus-pcnet.img (Korean 98 SE, all bench hardware
+  set up: Cirrus, PCnet at 03.0, CD drive; MSMOUSE; Welcome off; kexidle in Run). The old
+  net-pci.img under `-nodefaults`/no NIC stops at a black screen or fatal exception 06.
+- Machine: `-M pc -cpu pentium2 -m 256 -vga cirrus -nic user,model=pcnet -cdrom <98 CD>`.
+  A different VGA or NIC model is new hardware (wizards first). The minimal QEMU master
+  build (/tmp/qemu-new) has no slirp: `-nic none -device pcnet,addr=03.0`.
+- Start-up menu after a killed VM: pick 1 (vm/ismenu.py). First-start hang: power-cycle
+  when EIP sits in C0053Bxx (drvtest first_start_hang()).
+- Disk images: offset 32256 for mtools (`-i disk.img@@32256`); run vm/fatclean.py after
+  killing a VM. `cp --sparse=always`.
+- tests/bench/drvtest.py: `--inf` installs as setup does; problem-28 devices of the base
+  image are forgotten once via AUTOEXEC; `ping`/`bat` cases run a batch file from the Run
+  key; KEEPDISK=1 keeps the disk. Debug output: drivers built with --debugcon write to
+  port E9h.
+- tests/display/ilk-vga.patch: QEMU device imitating Ironlake + LVDS panel.
+- QEMU's usb-serial is an FTDI FT232R (0403:6001); with usbcom it is COM3 (bench usbcom case,
+  2026-12-01). `-usb` (PIIX3 UHCI) is new hardware on the base image: Windows' own USB
+  driver installs first (needs the CD), then the device's wizard.

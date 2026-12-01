@@ -154,6 +154,36 @@ LAYOUT = {
     "docs/logo/installer-header.bmp": "docs/logo/installer-header.bmp",
     "KernelEx.nsi": "KernelEx.nsi",
     "UpdateDLL.nsh": "UpdateDLL.nsh",
+    # usb-wdm-free (yeokm1, GPL-2.0-or-later; toolchain/fetch_usbwdm.py): its own builds
+    "drivers/usbwdm/LICENSE.TXT": "usbwdm:LICENSE.TXT",
+    "drivers/usbwdm/README.TXT": "usbwdm:README.TXT",
+    "drivers/usbwdm/absptr/absptr.inf": "usbwdm:absptr/absptr.inf",
+    "drivers/usbwdm/absptr/absptr.sys": "usbwdm:absptr/absptr.sys",
+    "drivers/usbwdm/ax88179/AX179F.SYS": "usbwdm:ax88179/AX179F.SYS",
+    "drivers/usbwdm/ax88179/ax179f98.inf": "usbwdm:ax88179/AX179F98.INF",
+    "drivers/usbwdm/ax88772/AX772F.SYS": "usbwdm:ax88772/AX772F.SYS",
+    "drivers/usbwdm/ax88772/ax772f98.inf": "usbwdm:ax88772/AX772F98.INF",
+    "drivers/usbwdm/libusb0/LIBUSB0.DLL": "usbwdm:libusb0/LIBUSB0.DLL",
+    "drivers/usbwdm/libusb0/libusb0.inf": "usbwdm:libusb0/LIBUSB0.INF",
+    "drivers/usbwdm/libusb0/LIBUSB0.SYS": "usbwdm:libusb0/LIBUSB0.SYS",
+    "drivers/usbwdm/libusb0/README.TXT": "usbwdm:libusb0/README.TXT",
+    "drivers/usbwdm/rtl815x/rtl81598.inf": "usbwdm:rtl815x/RTL81598.INF",
+    "drivers/usbwdm/rtl815x/RTL815X.SYS": "usbwdm:rtl815x/RTL815X.SYS",
+    "drivers/usbwdm/sr9700/sr970098.inf": "usbwdm:sr9700/SR970098.INF",
+    "drivers/usbwdm/sr9700/SR9700F.SYS": "usbwdm:sr9700/SR9700F.SYS",
+    "drivers/usbwdm/uac2/uac2wdm.inf": "usbwdm:uac2/uac2wdm.inf",
+    "drivers/usbwdm/uac2/uac2wdm.sys": "usbwdm:uac2/uac2wdm.sys",
+    "drivers/usbwdm/usbcom/usbcom.inf": "usbwdm:usbcom/USBCOM.INF",
+    "drivers/usbwdm/usbcom/USBCOM.SYS": "usbwdm:usbcom/USBCOM.SYS",
+    "drivers/usbwdm/usbcom/usbcomp.inf": "usbwdm:usbcom/USBCOMP.INF",
+    "drivers/usbwdm/usbcom/USBCOMV.VXD": "usbwdm:usbcom/USBCOMV.VXD",
+    "drivers/usbwdm/usbmidi/usbmidi.inf": "usbwdm:usbmidi/usbmidi.inf",
+    "drivers/usbwdm/usbmidi/usbmidi.sys": "usbwdm:usbmidi/usbmidi.sys",
+    "drivers/usbwdm/usbprn/usbprn.inf": "usbwdm:usbprn/USBPRN.INF",
+    "drivers/usbwdm/usbprn/USBPRN.SYS": "usbwdm:usbprn/USBPRN.SYS",
+    "drivers/usbwdm/usbprn/USBPRNMN.DLL": "usbwdm:usbprn/USBPRNMN.DLL",
+    "drivers/usbwdm/uvc98/uvcm298.inf": "usbwdm:uvc98/UVCM298.INF",
+    "drivers/usbwdm/uvc98/uvcm2.sys": "usbwdm:uvc98/uvcm2.sys",
 }
 
 
@@ -170,6 +200,7 @@ def main():
     ap.add_argument("--kexusb", type=Path, default=ROOT.parent / "build" / "kexusb")
     ap.add_argument("--kexstor", type=Path, default=ROOT.parent / "build" / "kexstor")
     ap.add_argument("--winvbe", type=Path, default=ROOT.parent / "build" / "winvbe")
+    ap.add_argument("--usbwdm", type=Path, default=ROOT.parent / "build" / "usbwdm")
     ap.add_argument("--nsis", required=True, type=Path, help="NSIS install prefix (bin/makensis)")
     ap.add_argument("--out", required=True, type=Path)
     ap.add_argument("--testbuild", type=int, help="name it \"1.0.0 test build N\"")
@@ -195,6 +226,8 @@ def main():
             path = a.kexstor / src[8:]
         elif src.startswith("winvbe:"):
             path = a.winvbe / src[7:]
+        elif src.startswith("usbwdm:"):
+            path = a.usbwdm / src[7:]
         else:
             path = ROOT / src
         if not path.is_file():

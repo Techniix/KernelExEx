@@ -11,10 +11,6 @@ Provider=%KEX%
 
 [Models]
 %dev0%=cdce0.ndi,USB\Class_02&SubClass_06&Prot_00
-%dev1%=cdce1.ndi,USB\VID_0BDA&PID_8152
-%dev2%=cdce2.ndi,USB\VID_0BDA&PID_8153
-%dev3%=cdce3.ndi,USB\VID_17EF&PID_7205
-%dev4%=cdce4.ndi,USB\VID_2357&PID_0601
 
 [cdce0.ndi]
 AddReg=cdce0.id,kexcdce.reg

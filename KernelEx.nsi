@@ -667,6 +667,14 @@ LangString DESC_GRPWIFI ${LANG_ENGLISH} "Wi-Fi with WPA2 for USB adapters, with 
 LangString DESC_GRPVM ${LANG_ENGLISH} "For running Windows 98 in a virtual machine."
 LangString DESC_KEXVIO ${LANG_ENGLISH} "The virtio network adapter of QEMU/KVM, Proxmox and VirtualBox (virtio-net): faster than an emulated network card. OpenBSD's vio driver."
 LangString DESC_KEXAHCIBOOT ${LANG_ENGLISH} "Also runs the disk Windows starts from through the AHCI driver instead of the slow BIOS route (MS-DOS compatibility mode): faster disk access. Advanced: if Windows then no longer starts, choose Command prompt only in the start menu (F8) and type DEL C:\WINDOWS\SYSTEM\IOSUBSYS\KEXAHCI.MPD"
+LangString DESC_USBWDMCOM ${LANG_ENGLISH} "USB serial adapters (CDC-ACM and common adapter chips) as COM ports, for terminal programs, modems, microcontroller boards. usb-wdm-free by yeokm1 (GPLv2+)."
+LangString DESC_USBWDMPRN ${LANG_ENGLISH} "USB printers and USB-to-parallel cables as printer ports USB001, USB002 ...; then add the printer by hand (Add Printer, port USB001). Most current printers have no Windows 98 driver. usb-wdm-free by yeokm1 (GPLv2+)."
+LangString DESC_USBWDMNET ${LANG_ENGLISH} "Realtek RTL8152/8153/8156/8157, ASIX AX88179/AX88772 and CoreChips SR9700/SR9800 USB Ethernet adapters, with their own chip drivers. usb-wdm-free by yeokm1 (GPLv2+)."
+LangString DESC_USBWDMUVC ${LANG_ENGLISH} "USB webcams (USB Video Class). They need isochronous USB transfers: they work on Windows' own USB ports (UHCI/OHCI), not yet through KernelExEx's USB 2.0 driver. usb-wdm-free by yeokm1 (GPLv2+)."
+LangString DESC_USBWDMAUD ${LANG_ENGLISH} "USB Audio Class 2.0 sound devices and USB MIDI keyboards and interfaces (USB Audio 1.0 devices use Windows' own driver). Audio needs isochronous USB transfers: Windows' own USB ports, not yet KernelExEx's USB 2.0 driver. usb-wdm-free by yeokm1 (GPLv2+)."
+LangString DESC_USBWDMABS ${LANG_ENGLISH} "Absolute pointing devices such as the USB tablet of QEMU and other virtual machines: the pointer follows the host's mouse. usb-wdm-free by yeokm1 (GPLv2+)."
+LangString DESC_USBWDMLIBUSB ${LANG_ENGLISH} "libusb-win32 0.1.12.2, the driver and library some programs use to talk to USB devices directly. usb-wdm-free by yeokm1 (GPLv2+)."
+LangString DESC_GRPUSBWDM ${LANG_ENGLISH} "USB class drivers from the usb-wdm-free project by yeokm1 (GPL-2.0-or-later), shipped as that project built them: serial adapters, printers, more USB Ethernet adapters, webcams, USB audio 2.0 and MIDI, absolute pointers, libusb."
 LangString DESC_KEXAHCI ${LANG_ENGLISH} "SATA hard disks, SSDs and DVD drives on boards whose SATA controller is in AHCI mode (most boards since 2008; Windows 98 does not see those disks at all). Not needed when the BIOS has the controller in IDE mode."
 LangString DESC_KEXSDHC ${LANG_ENGLISH} "Built-in SD card readers (Ricoh, O2Micro, JMicron, TI, Intel and other standard SD host controllers, such as the Latitude E6510's): SD, SDHC and SDXC cards appear as a removable drive. Not MMC cards, not USB card readers (those use USB mass storage)."
 LangString DESC_KEXNVME ${LANG_ENGLISH} "NVMe SSDs: M.2 NVMe drives and PCIe SSD cards (Windows 98 does not see them at all). For a second drive: booting Windows 98 from an NVMe SSD needs a BIOS that can boot from it."
@@ -1360,6 +1368,7 @@ Section /o "Intel PRO/1000 (gigabit)" SECKEXEM
 SectionEnd
 
 Section /o "USB Ethernet adapters (CDC Ethernet)" SECKEXCDCE
+  ;(Realtek RTL8152/8153 adapters: "More USB Ethernet adapters", their own driver)
   SectionIn 1 2
   SetOutPath "$INSTDIR\drivers\kexcdce"
   File "drivers\kexnet\kexcdce.sys"
@@ -1454,6 +1463,133 @@ Section /o "Realtek USB Wi-Fi, older adapters" SECKEXURTWN
 SectionEnd
 
 SectionGroupEnd
+
+SectionGroupEnd
+
+SectionGroup "More USB devices (usb-wdm-free)" SECGRPUSBWDM
+Section /o "USB serial adapters as COM ports" SECUSBWDMCOM
+  ;usb-wdm-free by yeokm1 (GPL-2.0-or-later), its own builds (toolchain/fetch_usbwdm.py)
+  SetOutPath "$INSTDIR\drivers\usbwdm"
+  File "drivers\usbwdm\LICENSE.TXT"
+  File "drivers\usbwdm\README.TXT"
+  SetOutPath "$INSTDIR\drivers\usbwdm\usbcom"
+  File "drivers\usbwdm\usbcom\USBCOM.SYS"
+  File "drivers\usbwdm\usbcom\usbcom.inf"
+  File "drivers\usbwdm\usbcom\USBCOMV.VXD"
+  File "drivers\usbwdm\usbcom\usbcomp.inf"
+  !insertmacro KexDevicePath "$INSTDIR\drivers\usbwdm\usbcom"
+  SetOutPath "$INSTDIR"
+  !insertmacro KexInfOther_usbcom
+  !insertmacro KexInfOther_usbcomp
+  WriteRegStr HKLM "Software\KernelEx\Components" "USBWDMCOM" "1"
+SectionEnd
+
+Section /o "USB printers" SECUSBWDMPRN
+  ;usb-wdm-free by yeokm1 (GPL-2.0-or-later), its own builds (toolchain/fetch_usbwdm.py)
+  SetOutPath "$INSTDIR\drivers\usbwdm"
+  File "drivers\usbwdm\LICENSE.TXT"
+  File "drivers\usbwdm\README.TXT"
+  SetOutPath "$INSTDIR\drivers\usbwdm\usbprn"
+  File "drivers\usbwdm\usbprn\USBPRN.SYS"
+  File "drivers\usbwdm\usbprn\USBPRNMN.DLL"
+  File "drivers\usbwdm\usbprn\usbprn.inf"
+  !insertmacro KexDevicePath "$INSTDIR\drivers\usbwdm\usbprn"
+  SetOutPath "$INSTDIR"
+  !insertmacro KexInfOther_usbprn
+  WriteRegStr HKLM "Software\KernelEx\Components" "USBWDMPRN" "1"
+SectionEnd
+
+Section /o "More USB Ethernet adapters (Realtek, ASIX, CoreChips)" SECUSBWDMNET
+  ;usb-wdm-free by yeokm1 (GPL-2.0-or-later), its own builds (toolchain/fetch_usbwdm.py)
+  SetOutPath "$INSTDIR\drivers\usbwdm"
+  File "drivers\usbwdm\LICENSE.TXT"
+  File "drivers\usbwdm\README.TXT"
+  SetOutPath "$INSTDIR\drivers\usbwdm\rtl815x"
+  File "drivers\usbwdm\rtl815x\RTL815X.SYS"
+  File "drivers\usbwdm\rtl815x\rtl81598.inf"
+  !insertmacro KexDevicePath "$INSTDIR\drivers\usbwdm\rtl815x"
+  SetOutPath "$INSTDIR\drivers\usbwdm\ax88179"
+  File "drivers\usbwdm\ax88179\AX179F.SYS"
+  File "drivers\usbwdm\ax88179\ax179f98.inf"
+  !insertmacro KexDevicePath "$INSTDIR\drivers\usbwdm\ax88179"
+  SetOutPath "$INSTDIR\drivers\usbwdm\ax88772"
+  File "drivers\usbwdm\ax88772\AX772F.SYS"
+  File "drivers\usbwdm\ax88772\ax772f98.inf"
+  !insertmacro KexDevicePath "$INSTDIR\drivers\usbwdm\ax88772"
+  SetOutPath "$INSTDIR\drivers\usbwdm\sr9700"
+  File "drivers\usbwdm\sr9700\SR9700F.SYS"
+  File "drivers\usbwdm\sr9700\sr970098.inf"
+  !insertmacro KexDevicePath "$INSTDIR\drivers\usbwdm\sr9700"
+  SetOutPath "$INSTDIR"
+  !insertmacro KexInfOther_rtl81598
+  !insertmacro KexInfOther_ax179f98
+  !insertmacro KexInfOther_ax772f98
+  !insertmacro KexInfOther_sr970098
+  WriteRegStr HKLM "Software\KernelEx\Components" "USBWDMNET" "1"
+SectionEnd
+
+Section /o "USB webcams (UVC)" SECUSBWDMUVC
+  ;usb-wdm-free by yeokm1 (GPL-2.0-or-later), its own builds (toolchain/fetch_usbwdm.py)
+  SetOutPath "$INSTDIR\drivers\usbwdm"
+  File "drivers\usbwdm\LICENSE.TXT"
+  File "drivers\usbwdm\README.TXT"
+  SetOutPath "$INSTDIR\drivers\usbwdm\uvc98"
+  File "drivers\usbwdm\uvc98\uvcm2.sys"
+  File "drivers\usbwdm\uvc98\uvcm298.inf"
+  !insertmacro KexDevicePath "$INSTDIR\drivers\usbwdm\uvc98"
+  SetOutPath "$INSTDIR"
+  !insertmacro KexInfOther_uvcm298
+  WriteRegStr HKLM "Software\KernelEx\Components" "USBWDMUVC" "1"
+SectionEnd
+
+Section /o "USB Audio 2.0 and USB MIDI" SECUSBWDMAUD
+  ;usb-wdm-free by yeokm1 (GPL-2.0-or-later), its own builds (toolchain/fetch_usbwdm.py)
+  SetOutPath "$INSTDIR\drivers\usbwdm"
+  File "drivers\usbwdm\LICENSE.TXT"
+  File "drivers\usbwdm\README.TXT"
+  SetOutPath "$INSTDIR\drivers\usbwdm\uac2"
+  File "drivers\usbwdm\uac2\uac2wdm.sys"
+  File "drivers\usbwdm\uac2\uac2wdm.inf"
+  !insertmacro KexDevicePath "$INSTDIR\drivers\usbwdm\uac2"
+  SetOutPath "$INSTDIR\drivers\usbwdm\usbmidi"
+  File "drivers\usbwdm\usbmidi\usbmidi.sys"
+  File "drivers\usbwdm\usbmidi\usbmidi.inf"
+  !insertmacro KexDevicePath "$INSTDIR\drivers\usbwdm\usbmidi"
+  SetOutPath "$INSTDIR"
+  !insertmacro KexInfOther_uac2wdm
+  !insertmacro KexInfOther_usbmidi
+  WriteRegStr HKLM "Software\KernelEx\Components" "USBWDMAUD" "1"
+SectionEnd
+
+Section /o "Absolute USB pointers (virtual machines' tablet)" SECUSBWDMABS
+  ;usb-wdm-free by yeokm1 (GPL-2.0-or-later), its own builds (toolchain/fetch_usbwdm.py)
+  SetOutPath "$INSTDIR\drivers\usbwdm"
+  File "drivers\usbwdm\LICENSE.TXT"
+  File "drivers\usbwdm\README.TXT"
+  SetOutPath "$INSTDIR\drivers\usbwdm\absptr"
+  File "drivers\usbwdm\absptr\absptr.sys"
+  File "drivers\usbwdm\absptr\absptr.inf"
+  !insertmacro KexDevicePath "$INSTDIR\drivers\usbwdm\absptr"
+  SetOutPath "$INSTDIR"
+  !insertmacro KexInfOther_absptr
+  WriteRegStr HKLM "Software\KernelEx\Components" "USBWDMABS" "1"
+SectionEnd
+
+Section /o "libusb-win32 (for programs that use it)" SECUSBWDMLIBUSB
+  ;usb-wdm-free by yeokm1 (GPL-2.0-or-later), its own builds (toolchain/fetch_usbwdm.py)
+  SetOutPath "$INSTDIR\drivers\usbwdm"
+  File "drivers\usbwdm\LICENSE.TXT"
+  File "drivers\usbwdm\README.TXT"
+  SetOutPath "$INSTDIR\drivers\usbwdm\libusb0"
+  File "drivers\usbwdm\libusb0\LIBUSB0.SYS"
+  File "drivers\usbwdm\libusb0\LIBUSB0.DLL"
+  File "drivers\usbwdm\libusb0\libusb0.inf"
+  File "drivers\usbwdm\libusb0\README.TXT"
+  !insertmacro KexDevicePath "$INSTDIR\drivers\usbwdm\libusb0"
+  SetOutPath "$INSTDIR"
+  !insertmacro KexInfOther_libusb0
+  WriteRegStr HKLM "Software\KernelEx\Components" "USBWDMLIBUSB" "1"
+SectionEnd
 
 SectionGroupEnd
 
@@ -1593,6 +1729,14 @@ SectionEnd
   !insertmacro MUI_DESCRIPTION_TEXT ${SECKEXRAM} $(DESC_KEXRAM)
   !insertmacro MUI_DESCRIPTION_TEXT ${SECKEXATA} $(DESC_KEXATA)
   !insertmacro MUI_DESCRIPTION_TEXT ${SECKEXAHCI} $(DESC_KEXAHCI)
+  !insertmacro MUI_DESCRIPTION_TEXT ${SECUSBWDMCOM} $(DESC_USBWDMCOM)
+  !insertmacro MUI_DESCRIPTION_TEXT ${SECUSBWDMPRN} $(DESC_USBWDMPRN)
+  !insertmacro MUI_DESCRIPTION_TEXT ${SECUSBWDMNET} $(DESC_USBWDMNET)
+  !insertmacro MUI_DESCRIPTION_TEXT ${SECUSBWDMUVC} $(DESC_USBWDMUVC)
+  !insertmacro MUI_DESCRIPTION_TEXT ${SECUSBWDMAUD} $(DESC_USBWDMAUD)
+  !insertmacro MUI_DESCRIPTION_TEXT ${SECUSBWDMABS} $(DESC_USBWDMABS)
+  !insertmacro MUI_DESCRIPTION_TEXT ${SECUSBWDMLIBUSB} $(DESC_USBWDMLIBUSB)
+  !insertmacro MUI_DESCRIPTION_TEXT ${SECGRPUSBWDM} $(DESC_GRPUSBWDM)
   !insertmacro MUI_DESCRIPTION_TEXT ${SECKEXAHCIBOOT} $(DESC_KEXAHCIBOOT)
   !insertmacro MUI_DESCRIPTION_TEXT ${SECKEXNVME} $(DESC_KEXNVME)
   !insertmacro MUI_DESCRIPTION_TEXT ${SECKEXSDHC} $(DESC_KEXSDHC)
@@ -1867,6 +2011,48 @@ Section "Uninstall"
     RMDir "$INSTDIR\drivers\kexrndis"
     RMDir "$INSTDIR\drivers"
   un_kexrndis_done:
+  ;usb-wdm-free components
+  ReadRegStr $0 HKLM "Software\KernelEx\Components" "USBWDMCOM"
+  StrCmp $0 "1" 0 un_usbwdmcom_done
+    !insertmacro un.KexInfOther_usbcom
+    !insertmacro un.KexInfOther_usbcomp
+    DeleteRegValue HKLM "Software\KernelEx\Components" "USBWDMCOM"
+  un_usbwdmcom_done:
+  ReadRegStr $0 HKLM "Software\KernelEx\Components" "USBWDMPRN"
+  StrCmp $0 "1" 0 un_usbwdmprn_done
+    !insertmacro un.KexInfOther_usbprn
+    DeleteRegValue HKLM "Software\KernelEx\Components" "USBWDMPRN"
+  un_usbwdmprn_done:
+  ReadRegStr $0 HKLM "Software\KernelEx\Components" "USBWDMNET"
+  StrCmp $0 "1" 0 un_usbwdmnet_done
+    !insertmacro un.KexInfOther_rtl81598
+    !insertmacro un.KexInfOther_ax179f98
+    !insertmacro un.KexInfOther_ax772f98
+    !insertmacro un.KexInfOther_sr970098
+    DeleteRegValue HKLM "Software\KernelEx\Components" "USBWDMNET"
+  un_usbwdmnet_done:
+  ReadRegStr $0 HKLM "Software\KernelEx\Components" "USBWDMUVC"
+  StrCmp $0 "1" 0 un_usbwdmuvc_done
+    !insertmacro un.KexInfOther_uvcm298
+    DeleteRegValue HKLM "Software\KernelEx\Components" "USBWDMUVC"
+  un_usbwdmuvc_done:
+  ReadRegStr $0 HKLM "Software\KernelEx\Components" "USBWDMAUD"
+  StrCmp $0 "1" 0 un_usbwdmaud_done
+    !insertmacro un.KexInfOther_uac2wdm
+    !insertmacro un.KexInfOther_usbmidi
+    DeleteRegValue HKLM "Software\KernelEx\Components" "USBWDMAUD"
+  un_usbwdmaud_done:
+  ReadRegStr $0 HKLM "Software\KernelEx\Components" "USBWDMABS"
+  StrCmp $0 "1" 0 un_usbwdmabs_done
+    !insertmacro un.KexInfOther_absptr
+    DeleteRegValue HKLM "Software\KernelEx\Components" "USBWDMABS"
+  un_usbwdmabs_done:
+  ReadRegStr $0 HKLM "Software\KernelEx\Components" "USBWDMLIBUSB"
+  StrCmp $0 "1" 0 un_usbwdmlibusb_done
+    !insertmacro un.KexInfOther_libusb0
+    DeleteRegValue HKLM "Software\KernelEx\Components" "USBWDMLIBUSB"
+  un_usbwdmlibusb_done:
+  RMDir /r "$INSTDIR\drivers\usbwdm"
   ReadRegStr $0 HKLM "Software\KernelEx\Components" "KexCdce"
   StrCmp $0 "1" 0 un_kexcdce_done
     ReadRegStr $0 HKLM "${DEVPATH_KEY}" "DevicePath"

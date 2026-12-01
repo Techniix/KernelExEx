@@ -1,0 +1,42 @@
+# KernelExEx: working rules
+
+KernelExEx continues KernelEx for Windows 98 SE / ME on current hardware (first target: a
+Dell Latitude E6510). Branch `renaissance`, pushed as `main`.
+
+## Before you work
+
+1. Read `docs/WIN98.md`, the project's memory of how Windows 98 behaves and how our
+   toolchain and test rig work, at least the sections for the area you touch. Add every
+   new confirmed finding to it as you go (short, with where it was shown). This is how we
+   stop rediscovering things.
+2. Read `docs/NEXT.md` (state, open questions) and, for outside code, `docs/research/oss.md`.
+3. Look for an existing open-source project before writing anything new (oss.md, then
+   search); reuse, adapt and improve it, and credit it in CREDITS.md.
+
+## Rules
+
+- Every new driver makes the next one easier: shared code goes into the common layers
+  (KEDCL `drivers/kedcl`, kexbsd, toolchain/wdm, infother, tests/bench) rather than into
+  one driver; a new test feature goes into the shared test tools.
+- Security: never disable certificate validation, accept invalid certificates, downgrade
+  TLS, enable obsolete ciphers by default, ignore hostname mismatches or hard-code
+  insecure crypto.
+- Licence: KernelExEx is GPLv2 (the KernelEx core and the Linux-derived touchpad code are
+  GPLv2-only). Code from GPLv2-compatible licences (GPL-2.0-or-later, LGPL, MIT, BSD-2/3,
+  ISC, zlib, MPL-2.0) may go in. Not Apache-2.0, GPLv3, BSD-4: GPLv3 programs only as
+  separate programs beside ours (WINVBE), their ideas rewritten.
+- No Microsoft files shipped; no pirated or proprietary Microsoft tools in our builds.
+- PATCHMEM: credit Rudolph R. Loew, with the takedown promise.
+- Disk space: delete only temporary files you made; ask before deleting anything else.
+- Commits end with the trailer lines the session asks for.
+
+## Build and ship
+
+- Core/VxDs/tools: `python3 toolchain/build_core.py --sdk /home/claude/build/sdk --out
+  /home/claude/build/core [--only NAME] [--debugcon]`; WDM: `toolchain/wdm/build_*.py`;
+  display: `drivers/display/build_winvbe.sh`; usb-wdm-free: `toolchain/fetch_usbwdm.py`.
+- Installer: `toolchain/build_installer.py --core ... --net /home/claude/build/win9x --nsis
+  /home/claude/build/nsis --out /home/claude/build/installer --testbuild N`.
+- Test builds: package in /home/claude/pkg/tbNN (copy the previous one, new README section
+  on top), then `toolchain/publish_testbuild.py ZIP N "msg"`.
+- Tests: see the "Test rig" section of docs/WIN98.md.
