@@ -7,6 +7,7 @@ Each build links to the `main` commit it was built from. The newest build is at 
 
 | Build | Zip | Source | What's new |
 |---|---|---|---|
+| 38 | [KernelExEx-1.0.0-testbuild38.zip](KernelExEx-1.0.0-testbuild38.zip) | [f6dac56](https://github.com/Techniix/KernelExEx/commit/f6dac569ffcc5132e9445302e7b71b31073a06a5) | More USB devices: usb-wdm-free class drivers (serial, printers, USB Ethernet, webcams, UAC2/MIDI, absptr, libusb0); usbcom tested in QEMU |
 | 37 | [KernelExEx-1.0.0-testbuild37.zip](KernelExEx-1.0.0-testbuild37.zip) | [36f8419](https://github.com/Techniix/KernelExEx/commit/36f8419ac6f80897821ee1616b90c4877c9c5dff) | Optional: boot disk through kexahci (kexinfo /reinstall /ahci; E6510 case tested in QEMU); kexinfo power mode and CPU idle |
 | 36 | [KernelExEx-1.0.0-testbuild36.zip](KernelExEx-1.0.0-testbuild36.zip) | [0a253a2](https://github.com/Techniix/KernelExEx/commit/0a253a22dbc933d64b07e0cd36fb52e6d898a26f) | CPU idle component (HLT when idle); kexbsd on KEDCL (em traffic tested in QEMU); WINVBE Intel LP watermarks off |
 | 35 | [KernelExEx-1.0.0-testbuild35.zip](KernelExEx-1.0.0-testbuild35.zip) | [5e3f6e9](https://github.com/Techniix/KernelExEx/commit/5e3f6e9a958a65a5c3f6b37229e8ebd61e5f99c0) | E6510: HD Audio PCH no-snoop fix and codec GPIO quirks (from WDMHDA); kextouch INT 15h fix (DOS mouse BIOS calls blue-screened); includes WINVBE from build 34 |
