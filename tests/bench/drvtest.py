@@ -357,7 +357,8 @@ def main():
     print(text[-3000:])
     print(f"screenshot: {work / 'end.png'}")
     print("PASS" if not fails else "FAIL: " + "; ".join(fails))
-    raw.unlink(missing_ok=True)
+    if not os.environ.get("KEEPDISK"):   # KEEPDISK=1: leave the disk image for a look
+        raw.unlink(missing_ok=True)
     return 0 if not fails else 1
 
 
