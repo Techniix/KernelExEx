@@ -46,6 +46,17 @@ def cflags(sdk: Path, extra=()):
             "-Wall", "-Wno-pragma-pack", *extra]
 
 
+# drivers written for MSVC and the 98 DDK (cl /Gz: __stdcall unless declared
+# otherwise): build their sources with these flags, plus msvc_runtime()
+MSVC_COMPAT = ["-mrtd"]
+
+
+def msvc_runtime():
+    """sources for what MSVC's compiler gives a driver (memset/memcpy, 64-bit division),
+    compiled without MSVC_COMPAT"""
+    return [ROOT / "toolchain" / "wdm" / "msvc_rt.c", ROOT / "net" / "rt" / "w9xrt_div.c"]
+
+
 def compile(sources, out: Path, sdk: Path, extra=()):
     objs = []
     for c in sources:

@@ -84,16 +84,22 @@ Rules and procedures are in `CLAUDE.md`; this file is facts.
   in docs/research/intel-gfx.md. The BIOS's 4F07 (display start) knows only the carrier's
   pitch: set DSPLINOFF directly. Panel widths that are not a multiple of 8 (1366) are fine
   on hardware; QEMU's VGA renders them sheared.
+- KnownDLLs (HKLM\System\CurrentControlSet\Control\SessionManager\KnownDLLs) on 98 SE
+  maps a module name to a different file in SYSTEM: "D3D9"="kexd3d9.dll" makes every
+  load of d3d9.dll by name (imports, LoadLibrary("d3d9.dll")) load kexd3d9.dll, while a
+  full path (C:\WINDOWS\SYSTEM\D3D9.DLL) still loads that file. The module is then
+  named KEXD3D9 (GetModuleHandle("d3d9.dll") is NULL). Read at boot. Use it to stand in
+  for a Microsoft DLL without moving or overwriting it (a later redistributable
+  install cannot undo it). QEMU 2026-12-01.
 - Direct3D 8/9: Wine9x (toolchain/build_wine9x.sh). Its d3d8_98/d3d9_98.dll are switchers
-  that become d3d8.dll/d3d9.dll and load wined8/wined9.dll (default) or msd3dN.dll (the
-  DirectX runtime's, moved aside) per program (HKLM\Software\D8Switcher/D9Switcher,
-  value = exe name or "global"). Without any DirectX runtime it still works (QEMU, no
-  DX9: Direct3DCreate9, CreateDevice HAL and Present all S_OK through WINVBE's GL).
-  wined3d imports OPENGL32 and msvcrt, both on 98 SE. Wine reports the adapter as
-  "VMware SVGA 3D" (its default for an unknown GL renderer). Its ddraw replacement needs a
-  hex-patched copy of the user's ddraw.dll (ddsys.dll): we leave DirectDraw/D3D7 to WINVBE.
-- A Microsoft d3d9.dll is >1 MB, the switcher ~60 KB: the installer tells them apart by
-  size (both carry version 4.9.0.904).
+  (installed as kexd3d8/kexd3d9.dll via KnownDLLs) that load wined8/wined9.dll (default)
+  or Microsoft's DLL (msd3dN.dll, else the full path to d3dN.dll) per program
+  (HKLM\Software\D8Switcher/D9Switcher, value = exe name or "global"). Without any
+  DirectX runtime it still works (QEMU: Direct3DCreate9, CreateDevice HAL and Present
+  S_OK through WINVBE's GL). wined3d imports OPENGL32 and msvcrt, both on 98 SE. Wine
+  reports the adapter as "VMware SVGA 3D" (its default for an unknown GL renderer). Its
+  ddraw replacement needs a hex-patched copy of the user's ddraw.dll: we leave
+  DirectDraw/D3D7 to WINVBE.
 - After WINVBE's first start, Windows finds a "Plug and Play monitor" (wizard) before the
   Run key runs, and WINVBE's RunOnce opens its Start-menu folder over the desktop: a test
   window must be topmost, or read back its own pixels (tests/display/d3dtest.c does).

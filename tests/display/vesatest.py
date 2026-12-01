@@ -152,15 +152,24 @@ def install_wine9x():
     this image: the switcher then has only Wine), and d3dtest.exe in the Run key"""
     for f in ("wined3d.dll", "wined8.dll", "wined9.dll", "winedd.dll"):
         mt("mcopy", "-o", "-i", I, str(WINE9X / f), f"::/WINDOWS/SYSTEM/{f.upper()}")
-    mt("mcopy", "-o", "-i", I, str(WINE9X / "d3d9_98.dll"), "::/WINDOWS/SYSTEM/D3D9.DLL")
-    mt("mcopy", "-o", "-i", I, str(WINE9X / "d3d8_98.dll"), "::/WINDOWS/SYSTEM/D3D8.DLL")
+    # KnownDLLs: "d3d9.dll" is our kexd3d9.dll whatever DirectX puts in d3d9.dll (here
+    # a decoy, tests/display/d3ddecoy.c, standing in for Microsoft's)
+    decoy = W / "decoy.dll"
+    subprocess.run(["i686-w64-mingw32-gcc", "-shared", "-O2", "-o", str(decoy),
+                    str(ROOT / "tests" / "display" / "d3ddecoy.c"), "-Wl,--kill-at"], check=True)
+    for n in "89":
+        mt("mcopy", "-o", "-i", I, str(WINE9X / f"d3d{n}_98.dll"), f"::/WINDOWS/SYSTEM/KEXD3D{n}.DLL")
+        if not os.environ.get("NODX"):   # NODX=1: no DirectX runtime at all
+            mt("mcopy", "-o", "-i", I, str(decoy), f"::/WINDOWS/SYSTEM/D3D{n}.DLL")
     exe = W / "d3dtest.exe"
     subprocess.run(["i686-w64-mingw32-gcc", "-O2", "-mwindows", "-o", str(exe),
                     str(ROOT / "tests" / "display" / "d3dtest.c"), "-ld3d9"], check=True)
     mt("mcopy", "-o", "-i", I, str(exe), "::/D3DTEST.EXE")
     with open(W / "res.reg", "ab") as f:
         f.write(b'\r\n[HKEY_LOCAL_MACHINE\\Software\\Microsoft\\Windows\\CurrentVersion\\Run]\r\n'
-                b'"d3dtest"="C:\\\\D3DTEST.EXE"\r\n')
+                b'"d3dtest"="C:\\\\D3DTEST.EXE"\r\n'
+                b'\r\n[HKEY_LOCAL_MACHINE\\System\\CurrentControlSet\\Control\\SessionManager\\KnownDLLs]\r\n'
+                b'"D3D8"="kexd3d8.dll"\r\n"D3D9"="kexd3d9.dll"\r\n')
 
 
 def d3d_result(q, vm):
@@ -179,7 +188,7 @@ def d3d_result(q, vm):
     import re
     m = re.search(r"format (\d+): pixel \(10,10\) ([0-9a-f]+), \(160,150\) ([0-9a-f]+)", log)
     want = {22: (0xFF0000, 0x00FF00), 21: (0xFF0000, 0x00FF00), 23: (0xF800, 0x07E0), 24: (0x7C00, 0x03E0)}
-    ok = bool(m) and "frames ok" in log and want.get(int(m.group(1))) == (
+    ok = bool(m) and "frames ok" in log and "kexd3d9.dll loaded" in log and ("(decoy)" in log or bool(os.environ.get("NODX"))) and want.get(int(m.group(1))) == (
         int(m.group(2), 16) & 0xFFFFFF, int(m.group(3), 16) & 0xFFFFFF)
     print("PASS" if ok else "FAIL")
 

@@ -34,6 +34,18 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
 	wc.lpszClassName = "kexd3d";
 	RegisterClassA(&wc);
 	hw = CreateWindowExA(WS_EX_TOPMOST, "kexd3d", "kexd3d", WS_POPUP | WS_VISIBLE, 0, 0, 320, 240, NULL, NULL, inst, NULL);
+	{
+		/* which file "d3d9.dll" became (KnownDLLs), and what a full path loads */
+		char f[MAX_PATH], sys[MAX_PATH];
+		HMODULE m;
+		/* imported as d3d9.dll; KnownDLLs makes it kexd3d9.dll */
+		LOG("kexd3d9.dll %s\n", GetModuleHandleA("kexd3d9.dll") ? "loaded" : "not loaded");
+		GetSystemDirectoryA(sys, sizeof(sys));
+		lstrcatA(sys, "\\D3D9.DLL");
+		m = LoadLibraryA(sys);
+		GetModuleFileNameA(m, f, sizeof(f));
+		LOG("full path: %s%s\n", f, m && GetProcAddress(m, "KexDecoy") ? " (decoy)" : "");
+	}
 	d3d = Direct3DCreate9(D3D_SDK_VERSION);
 	LOG("Direct3DCreate9: %p\n", (void *) d3d);
 	if (!d3d)

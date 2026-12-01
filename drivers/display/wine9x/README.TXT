@@ -11,15 +11,17 @@ What it does: programs that use Direct3D 8 or 9 get Wine's implementation, which
 draws with OpenGL through your display driver (WINVBE's OpenGL 2.1, Mesa).
 DirectDraw and Direct3D 1-7 stay with the display driver.
 
-Before installing: install the DirectX 9.0c runtime from Microsoft. Setup keeps its
-d3d8.dll and d3d9.dll as msd3d8.dll and msd3d9.dll in WINDOWS\SYSTEM and puts
-Wine9x's switchers in their place. If you install DirectX again later, run
-KernelExEx setup again: it moves the new Microsoft files aside the same way.
-Uninstall puts Microsoft's files back.
+DirectX: most games also need Microsoft's DirectX 9.0c runtime (its helper DLLs,
+sound and input), which KernelExEx cannot include. Install it whenever you like,
+before or after KernelExEx: setup puts the Wine9x switchers in WINDOWS\SYSTEM as
+kexd3d8.dll and kexd3d9.dll and tells Windows (registry, KnownDLLs) to load them
+for d3d8.dll and d3d9.dll. Microsoft's own d3d8.dll and d3d9.dll are not moved or
+changed, so a DirectX install cannot undo this, and uninstalling simply removes
+the KnownDLLs entries.
 
 Per program: under HKEY_LOCAL_MACHINE\Software\D9Switcher (Direct3D 9) or
 D8Switcher (Direct3D 8) add a string value named after the program, e.g.
-  "game.exe"="system"   Microsoft's DLL (the program's own Direct3D)
+  "game.exe"="system"   Microsoft's d3d9.dll (from the DirectX runtime)
   "game.exe"="wine"     Wine9x (the default)
 A value "global" sets the default for every program.
 
