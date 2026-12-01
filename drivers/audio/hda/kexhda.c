@@ -434,6 +434,49 @@ static void hp_tick(void *ref)
 	kexos_timer(500, hp_tick, ad);
 }
 
+/* ---- codec GPIO quirks -------------------------------------------------------------------
+ * Some machines power their speaker amplifier from a codec GPIO line, not (only) from
+ * EAPD. The list is WDMHDA's (MIT), mostly from FreeBSD's hdaa quirk table (BSD):
+ * controller subsystem, codec vendor/device, codec subsystem (0 = any), GPIO lines to
+ * drive high. */
+static ULONG g_ctrl_ssid;   /* the controller's PCI subsystem (pci_quirks) */
+static const struct { ULONG ctrl_ssid, codec, codec_ssid, gpio_high; } gpio_quirks[] = {
+	{ 0, 0x111d76b2, 0, 1u << 0 },            /* IDT 92HD71B7X (Dell Latitude E6400 and others) */
+	{ 0x13391043, 0x10ec0660, 0, 1u << 0 },   /* Asus G2K, ALC660 */
+	{ 0x19931043, 0x10ec0880, 0, 1u << 0 },   /* Asus M5200, ALC880 */
+	{ 0x13231043, 0x10ec0880, 0, 1u << 0 },   /* Asus A7M, ALC880 */
+	{ 0x13c21043, 0x10ec0882, 0, 1u << 0 },   /* Asus A7T, ALC882 */
+	{ 0x19711043, 0x10ec0882, 0, 1u << 0 },   /* Asus W2J, ALC882 */
+	{ 0x203d161f, 0x10ec0880, 0, 1u << 1 },   /* Medion MD95257, ALC880 */
+	{ 0x01f91028, 0x838476a0, 0, 1u << 0 },   /* Dell D630, STAC9205 */
+	{ 0x02271028, 0x83847616, 0, 1u << 2 },   /* Dell Vostro 1400, STAC9228 */
+	{ 0x02281028, 0x838476a0, 0, 1u << 0 },   /* Dell Vostro 1500, STAC9205 */
+	{ 0x76808384, 0x83847680, 0, (1u << 0) | (1u << 1) },   /* Intel Macs, STAC9221 */
+};
+
+static void codec_gpio(ADAPTER *ad, int afg)
+{
+	ULONG want = 0, n, mask, dir, data, cssid;
+	unsigned i;
+	cssid = verb(ad, afg, 0xf20, 0);   /* the codec's subsystem ID */
+	for (i = 0; i < sizeof(gpio_quirks) / sizeof(gpio_quirks[0]); i++)
+		if ((!gpio_quirks[i].ctrl_ssid || gpio_quirks[i].ctrl_ssid == g_ctrl_ssid) &&
+		    gpio_quirks[i].codec == ad->vendor &&
+		    (!gpio_quirks[i].codec_ssid || gpio_quirks[i].codec_ssid == cssid))
+			want |= gpio_quirks[i].gpio_high;
+	n = PARAM(afg, 0x11) & 0xff;   /* GPIO count */
+	DPRINT("kexhda: subsystem %08lx/%08lx, %lu GPIOs, quirk %lx\n", g_ctrl_ssid, cssid, n, want);
+	want &= n >= 32 ? 0xffffffffu : (1u << n) - 1;
+	if (!want)
+		return;
+	mask = verb(ad, afg, 0xf16, 0) | want;
+	dir = verb(ad, afg, 0xf17, 0) | want;
+	data = verb(ad, afg, 0xf15, 0) | want;
+	verb(ad, afg, 0x716, mask);
+	verb(ad, afg, 0x717, dir);
+	verb(ad, afg, 0x715, data);
+}
+
 /* walk one codec: its audio function group, widgets and output paths */
 static int codec_probe(ADAPTER *ad, int addr)
 {
@@ -457,6 +500,7 @@ static int codec_probe(ADAPTER *ad, int addr)
 	kexos_stall_us(1000);
 	verb(ad, (int) afg, V_SET_POWER, 0);
 	kexos_stall_us(10000);
+	codec_gpio(ad, (int) afg);
 	n = PARAM((int) afg, P_NODES);
 	start = (int) ((n >> 16) & 0xff);
 	count = (int) (n & 0xff);
@@ -1340,6 +1384,7 @@ static void pci_quirks(ULONG phys)
 			v = *(PUSHORT) cfg;
 			d = *(PUSHORT) (cfg + 2);
 			DPRINT("kexhda: controller %04x:%04x at %lu:%lu.%lu\n", v, d, bus, slot >> 3, slot & 7);
+			g_ctrl_ssid = *(PULONG) (cfg + 0x2c);
 			if (v == 0x8086 && (d == 0x2668 || d == 0x27d8))
 				cfg_mask(bus, sn.u.AsULONG, 0x40, 1, 0xfe, 0x01);
 			else if (v == 0x8086 && !dev_in(d, ich_plain))

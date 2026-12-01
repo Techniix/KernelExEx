@@ -40,6 +40,8 @@ project) without delay. Contact us through the project's GitHub issues.
 - **Jaroslav Hensl (JHRobotics)**: patcher9x (MIT) - our VxD container code's W4
   decompression follows it; vmdisp9x (MIT) - the VESA driver of our earlier test
   builds (our Intel native-resolution code was first written for it).
+- **Andrew Hoffman (onethirdxcubed)**: WDMHDA (MIT), the HD Audio driver for 98SE/ME:
+  kexhda's PCI configuration fixes (Intel PCH no-snoop and the rest) follow its list.
 - **The Mesa project**: Mesa 7.8.2 (MIT), the renderer of WINVBE's OpenGL driver.
 - **mintsuki**: CREGFIX (0BSD), the idea behind KEXMEM's control-register reset.
 - **Damien Bergamini and Atheros Communications**: OpenBSD's athn driver (ISC), the
