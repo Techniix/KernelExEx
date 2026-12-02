@@ -749,6 +749,28 @@ def build_kexmem(b: Build):
     run(["nasm", "-f", "bin", "-o", b.out / "KEXUNDO.COM", ROOT / "media/dos/kexundo.asm"])
 
 
+def build_dostools(b: Build):
+    """The DOS programs in C (Open Watcom 2 at /home/claude/ow, small model, our crt0, no C
+    library): KEXPREP.EXE (install stick: prepares the disk) and KEXRES.EXE (the panel's
+    native resolution in an Intel video BIOS, from AUTOEXEC.BAT)."""
+    ow = Path(os.environ.get("WATCOM", "/home/claude/ow"))
+    env = dict(os.environ, WATCOM=str(ow), INCLUDE=str(ow / "h"), PATH=f"{ow / 'binl64'}:{os.environ['PATH']}")
+    w = b.out / "dos"
+    w.mkdir(exist_ok=True)
+    d = ROOT / "media/dos"
+    subprocess.run(["wasm", "-zq", "-ms", d / "crt0.asm", f"-fo={w / 'crt0.obj'}"], check=True, env=env)
+    progs = {"KEXPREP.EXE": ["kexprep.c"], "KEXRES.EXE": ["kexres.c", "vbiosmod.c"]}
+    for exe, srcs in progs.items():
+        objs = [w / "crt0.obj"]
+        for c in srcs:
+            o = w / (Path(c).stem + ".obj")
+            subprocess.run(["wcc", "-zq", "-ms", "-s", "-zl", "-os", "-3", "-w4", "-we", f"-i={d}", f"-fo={o}", d / c],
+                           check=True, env=env)
+            objs.append(o)
+        subprocess.run(["wlink", "op", "q", "system", "dos", "file", ",".join(map(str, objs)), "name",
+                        b.out / exe], check=True, env=env)
+
+
 def build_kexmedia(b: Build):
     """kexmedia.exe: the install stick maker (one window; builds the stick from the
     user's Windows 98 CD and writes it). Windows XP to 11 (media/win). Its payload
@@ -807,7 +829,7 @@ STEPS = {"kexcrt": build_kexcrt, "k32ord": build_k32ord, "core": build_core, "ge
          "kexbases": build_kexbases, "kexbasen": build_kexbasen, "sheet": build_sheet, "kexCOM": build_kexcom,
          "auxiliary": build_auxiliary, "verify": build_verify, "vxd": build_vxd,
          "kexwifi": build_kexwifi, "kexvmm": build_kexvmm, "kexfatp": build_kexfatp, "kexramt": build_kexramt, "kexram": build_kexram, "kexfat": build_kexfat,
-         "kexacpi": build_kexacpi, "kexpower": build_kexpower, "kexmem": build_kexmem, "kexinfo": build_kexinfo, "kexkeys": build_kexkeys, "kextouch": build_kextouch, "kexdiag": build_kexdiag, "kexidle": build_kexidle, "kexguest": build_kexguest, "kextouchx": build_kextouch_exe, "kexmedia": build_kexmedia, "kexpatch": build_kexpatch}
+         "kexacpi": build_kexacpi, "kexpower": build_kexpower, "kexmem": build_kexmem, "dostools": build_dostools, "kexinfo": build_kexinfo, "kexkeys": build_kexkeys, "kextouch": build_kextouch, "kexdiag": build_kexdiag, "kexidle": build_kexidle, "kexguest": build_kexguest, "kextouchx": build_kextouch_exe, "kexmedia": build_kexmedia, "kexpatch": build_kexpatch}
 
 
 def main():

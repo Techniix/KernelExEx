@@ -681,6 +681,7 @@ LangString DESC_KEXNVME ${LANG_ENGLISH} "NVMe SSDs: M.2 NVMe drives and PCIe SSD
 LangString DESC_KEXACPI ${LANG_ENGLISH} "For laptops: shows the battery's charge and time left on the taskbar, warns when it runs low, and can shut down when it is nearly empty or turn the screen off when the lid closes. For laptops whose battery Windows 98 cannot read (most from 2005 on). Not needed on a desktop."
 LangString DESC_KEXTOUCH ${LANG_ENGLISH} "For laptops: ALPS touchpads get tap-to-click, two-finger and edge scrolling; TrackPoints scroll with the middle button; other PS/2 mice get the wheel. Replaces the standard PS/2 mouse driver (uninstalling puts it back). Settings in the Start menu."
 LangString DESC_KEXINFO ${LANG_ENGLISH} "A hardware report (Start menu: Hardware report): every device with its IDs, driver, problems and resources, the firmware, and the KernelExEx driver logs, in C:\KEXINFO.TXT for bug reports."
+LangString DESC_KEXRES ${LANG_ENGLISH} "For laptops with Intel graphics whose video BIOS does not offer the screen's own resolution (such as 1366x768 or 1600x900): at every start, before Windows, KEXRES.EXE adds it to the BIOS's mode list in memory, so WINVBE, Velocity9x and DOS programs can use it. Nothing is written to any chip; on other computers it does nothing. Its report is C:\KEXRES.TXT."
 LangString DESC_KEXV9X ${LANG_ENGLISH} "Velocity9x by Michael Dale: a display driver for Intel GMA and HD Graphics (including the Dell Latitude E6510's Intel HD) that uses the chip itself for DirectDraw, Direct3D, OpenGL and Glide games, instead of WINVBE's software drawing. Experimental on Intel HD laptops; the panel's own resolution needs its video BIOS to list it. If the screen stays black after the restart: start in Safe Mode (F8) and follow drivers\display\velocity9x\RECOVER.TXT."
 LangString DESC_KEXGUEST ${LANG_ENGLISH} "For Windows 98 in a virtual machine (QEMU, VirtualBox, VMware, 86Box...): shares the clipboard with the host, copies files both ways (Send To > Host), and lets the host run programs, through the first serial port connected to kexguest_host.py on the host (see kexguest\README.TXT). Does nothing on a real computer."
 LangString DESC_KEXD3D ${LANG_ENGLISH} "Wine9x by JHRobotics: Direct3D 8 and 9 (games from about 2001 to 2006) drawn through the display driver's OpenGL, e.g. WINVBE's. Most games also need the DirectX 9.0c runtime (from Microsoft). Install DirectX before or after KernelExEx: Microsoft's files are not changed. A program can be sent back to them under HKLM\Software\D9Switcher (e.g. game.exe = system). Software rendering: older and simpler games run best."
@@ -1011,6 +1012,47 @@ Section /o "Accelerated display for Intel graphics: Velocity9x (experimental)" S
   Call KexVesaRedetect
 SectionEnd
 
+;KEXRES.EXE (ours; mode-table formats from 915resolution, public domain): run from
+;AUTOEXEC.BAT before Windows, it rewrites a too-big mode of each colour depth in the
+;RAM copy of an Intel video BIOS to the panel's native resolution (EDID/VBT), so
+;WINVBE, Velocity9x and DOS programs are offered it. Nothing is written to any chip;
+;it does nothing on other graphics or when the BIOS already lists the size.
+Section /o "Native panel resolution for Intel graphics (video BIOS mode patch)" SECKEXRES
+  !insertmacro KexUpd "media\KEXRES.EXE" "$WINDIR" "KEXRES.EXE"
+  SetOutPath "$INSTDIR"
+  StrCpy $R9 $WINDIR 3
+  StrCpy $R8 "0"
+  StrCpy $R5 ""
+  ClearErrors
+  FileOpen $R0 "$R9AUTOEXEC.BAT" r
+  IfErrors kexres_add
+  kexres_scan:
+    FileRead $R0 $R1
+    IfErrors kexres_scanned
+    StrCpy $R5 $R1
+    ${WordFind} "$R1" "KEXRES.EXE" "E+1{" $R2
+    IfErrors kexres_scan
+    StrCpy $R8 "1"
+  kexres_scanned:
+  FileClose $R0
+  kexres_add:
+  StrCmp $R8 "1" kexres_done
+  SetFileAttributes "$R9AUTOEXEC.BAT" NORMAL
+  FileOpen $R0 "$R9AUTOEXEC.BAT" a
+  FileSeek $R0 0 END
+  ;the last line may lack its line end
+  StrCpy $R2 $R5 1 -1
+  StrCmp $R5 "" kexres_line
+  StrCmp $R2 "$\n" kexres_line
+  FileWrite $R0 "$\r$\n"
+  kexres_line:
+  FileWrite $R0 "$WINDIR\KEXRES.EXE$\r$\n"
+  FileClose $R0
+  kexres_done:
+  WriteRegStr HKLM "Software\KernelEx\Components" "KexRes" "1"
+  SetRebootFlag true
+SectionEnd
+
 ;Direct3D 8 and 9 through OpenGL: JHRobotics' Wine9x (LGPL-2.1-or-later, a port of
 ;Wine 1.7.55's WineD3D; source: toolchain/build_wine9x.sh). Its switcher DLLs go in as
 ;kexd3d8.dll/kexd3d9.dll and KnownDLLs maps the names d3d8.dll/d3d9.dll to them, so
@@ -1182,6 +1224,7 @@ Section "Hardware report tool" SECKEXINFO
   ;the VESA BIOS's modes
   !insertmacro KexUpd "kexinfo\kexinfo.exe" "$INSTDIR" "kexinfo.exe"
   !insertmacro KexUpd "kexinfo\KEXVBE.COM" "$INSTDIR" "KEXVBE.COM"
+  !insertmacro KexUpd "kexinfo\KEXRES.EXE" "$INSTDIR" "KEXRES.EXE"
   !insertmacro KexUpd "kexinfo\KEXDIAG.VXD" "$SYSDIR" "KEXDIAG.VXD"
   SetOutPath "$INSTDIR"
   !insertmacro MUI_STARTMENU_WRITE_BEGIN Application
@@ -1856,6 +1899,7 @@ SectionEnd
   !insertmacro MUI_DESCRIPTION_TEXT ${SECKEXD3D} $(DESC_KEXD3D)
   !insertmacro MUI_DESCRIPTION_TEXT ${SECKEXGUEST} $(DESC_KEXGUEST)
   !insertmacro MUI_DESCRIPTION_TEXT ${SECKEXV9X} $(DESC_KEXV9X)
+  !insertmacro MUI_DESCRIPTION_TEXT ${SECKEXRES} $(DESC_KEXRES)
   !insertmacro MUI_DESCRIPTION_TEXT ${SECKEXMEM} $(DESC_KEXMEM)
   !insertmacro MUI_DESCRIPTION_TEXT ${SECKEXMEMX} $(DESC_KEXMEMX)
   !insertmacro MUI_DESCRIPTION_TEXT ${SECKEXMEMA} $(DESC_KEXMEMA)
@@ -2041,6 +2085,32 @@ Section "Uninstall"
     RMDir "$INSTDIR\drivers\display"
     RMDir "$INSTDIR\drivers"
   un_kexv9x_done:
+  ReadRegStr $0 HKLM "Software\KernelEx\Components" "KexRes"
+  StrCmp $0 "1" 0 un_kexres_done
+    ;AUTOEXEC.BAT without its KEXRES line
+    StrCpy $R9 $WINDIR 3
+    GetTempFileName $R3
+    FileOpen $R4 $R3 w
+    ClearErrors
+    FileOpen $R0 "$R9AUTOEXEC.BAT" r
+    IfErrors un_kexres_copied
+    un_kexres_copy:
+      FileRead $R0 $R1
+      IfErrors un_kexres_copydone
+      ${un.WordFind} "$R1" "KEXRES.EXE" "E+1{" $R2
+      IfErrors 0 un_kexres_copy
+      FileWrite $R4 $R1
+      Goto un_kexres_copy
+    un_kexres_copydone:
+    FileClose $R0
+    un_kexres_copied:
+    FileClose $R4
+    SetFileAttributes "$R9AUTOEXEC.BAT" NORMAL
+    CopyFiles /SILENT $R3 "$R9AUTOEXEC.BAT"
+    Delete $R3
+    Delete /REBOOTOK "$WINDIR\KEXRES.EXE"
+    DeleteRegValue HKLM "Software\KernelEx\Components" "KexRes"
+  un_kexres_done:
   ReadRegStr $0 HKLM "Software\KernelEx\Components" "KexD3D"
   StrCmp $0 "1" 0 un_kexd3d_done
     Push $R0
@@ -2336,6 +2406,7 @@ Section "Uninstall"
   StrCmp $0 "1" 0 un_kexinfo_done
     Delete "$INSTDIR\kexinfo.exe"
     Delete "$INSTDIR\KEXVBE.COM"
+    Delete "$INSTDIR\KEXRES.EXE"
     Delete /REBOOTOK "$SYSDIR\KEXDIAG.VXD"
     Delete "$SMPROGRAMS\$StartMenuFolder\Hardware report.lnk"
   un_kexinfo_done:
@@ -2699,6 +2770,12 @@ Function .onInit
   ${GetOptions} $0 "/MEMA" $1
   ${IfNot} ${Errors}
     !insertmacro SelectSection ${SECKEXMEMA}
+  ${EndIf}
+  ;/RES: also "Native panel resolution for Intel graphics"
+  ClearErrors
+  ${GetOptions} $0 "/RES" $1
+  ${IfNot} ${Errors}
+    !insertmacro SelectSection ${SECKEXRES}
   ${EndIf}
 
 FunctionEnd

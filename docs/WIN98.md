@@ -84,6 +84,16 @@ Rules and procedures are in `CLAUDE.md`; this file is facts.
   in docs/research/intel-gfx.md. The BIOS's 4F07 (display start) knows only the carrier's
   pitch: set DSPLINOFF directly. Panel widths that are not a multiple of 8 (1366) are fine
   on hardware; QEMU's VGA renders them sheared.
+- KEXRES.EXE (media/dos/kexres.c + vbiosmod.c): Intel VBIOS mode table (915resolution
+  types 1-3: 5-byte entries mode/bpp/res offset/?, end 0xFF; type 2/3 = three modelines
+  of 28/38 bytes after a 6-byte header) patched in the C0000 shadow, opened through PAM:
+  440FX 5Ah, 9xx/G4x 91h, Arrandale uncore bus FFh (7Fh/3Fh) dev 0 fn 1 41h, SNB-HSW
+  81h. Panel size: EDID (4F15h), else VBT block 40 panel type + block 42 DTD pointers
+  (from the BDB start), else INT 15h 5F40h. In a Win98 DOS box CF8h/CFCh and writes to
+  C0000 reach the hardware (QEMU, 2026-12-01: tests/display/kexrestest.py). Whether the
+  E6510's VBIOS has such a table is unknown until its KEXRES /L report comes back.
+- Open Watcom builds of our DOS C programs are reproducible (KEXPREP.EXE rebuilt
+  byte-identical): build_core.py --only dostools.
 - KnownDLLs (HKLM\System\CurrentControlSet\Control\SessionManager\KnownDLLs) on 98 SE
   maps a module name to a different file in SYSTEM: "D3D9"="kexd3d9.dll" makes every
   load of d3d9.dll by name (imports, LoadLibrary("d3d9.dll")) load kexd3d9.dll, while a

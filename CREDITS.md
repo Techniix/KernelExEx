@@ -56,6 +56,10 @@ project) without delay. Contact us through the project's GitHub issues.
 - **giulioz (clip98) and Felix Rieseberg (Windows 95 Electron's W95TOOLS)**: the idea of
   a serial-port / host-channel guest agent for Windows 9x that kexguest also uses.
 - **The Mesa project**: Mesa 7.8.2 (MIT), the renderer of WINVBE's OpenGL driver.
+- **Steve Tomljenovic (915resolution) and Alain Poirier (855resolution)** (public domain):
+  the Intel video BIOS mode-table formats and the PAM unlock method KEXRES.EXE uses
+  (our code). The coreboot project's ironlake northbridge showed where Arrandale keeps
+  its PAM registers (the uncore's device 0:1).
 - **mintsuki**: CREGFIX (0BSD), the idea behind KEXMEM's control-register reset.
 - **Damien Bergamini and Atheros Communications**: OpenBSD's athn driver (ISC), the
   Atheros Wi-Fi card driver (kexathn).

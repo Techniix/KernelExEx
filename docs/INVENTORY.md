@@ -86,6 +86,7 @@ touchpad), earlier Dell Vostro 1440, Dell Latitude E6410 notes, MSI 848P Neo2-V.
 | Component | Files | State |
 |---|---|---|
 | WINVBE (ages2001, GPL-3, separate) + our Intel native panel mode | drivers/display/build_winvbe.sh | B I(34) E (QEMU std VGA, Ironlake look-alike) |
+| Native panel resolution in an Intel video BIOS (915resolution-style mode-table patch, Arrandale PAM) | KEXRES.EXE (media/dos), setup option, kexinfo report | B I(45) E (QEMU: Intel-style table + VBT in the Cirrus ROM, 440FX PAM; host test of types 1-3); E6510 untested |
 | Velocity9x accelerated Intel GMA/HD (GPL-3, separate, release zip) | toolchain/fetch_velocity9x.py | I(43); untestable in QEMU |
 | Direct3D 8/9 via Wine9x (KnownDLLs) | toolchain/build_wine9x.sh | B I(39-40) E |
 

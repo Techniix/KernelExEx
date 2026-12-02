@@ -287,40 +287,33 @@ static void video_bios(void)
 	pf("Video BIOS: %lu KB at C000:0, saved as C:\\KEXVBIOS.BIN\r\n\r\n", len / 1024);
 }
 
-/* the VESA BIOS's modes: KEXVBE.COM (next to kexinfo.exe) asks the BIOS in a
- * DOS box and writes C:\KEXVBE.TXT */
-static void vbe_modes(void)
+/* a DOS tool in a minimised DOS box; its text file goes into the report */
+static void dos_tool(const char *path, const char *args, const char *out, const char *title)
 {
-	char exe[MAX_PATH], *slash = 0, *p;
+	char cmd[MAX_PATH + 32];
 	STARTUPINFOA si;
 	PROCESS_INFORMATION pi;
 	HANDLE f;
 	static char text[16384];
 	DWORD n = 0;
-	GetModuleFileNameA(NULL, exe, sizeof(exe));
-	for (p = exe; *p; p++)
-		if (*p == '\\')
-			slash = p;
-	if (!slash)
+	if (GetFileAttributesA(path) == 0xFFFFFFFFul)
 		return;
-	lstrcpyA(slash + 1, "KEXVBE.COM");
-	if (GetFileAttributesA(exe) == 0xFFFFFFFFul)
-		return;
-	DeleteFileA("C:\\KEXVBE.TXT");
+	wsprintfA(cmd, "\"%s\" %s", path, args);
+	DeleteFileA(out);
 	memset(&si, 0, sizeof(si));
 	si.cb = sizeof(si);
 	si.dwFlags = STARTF_USESHOWWINDOW;
 	si.wShowWindow = SW_SHOWMINNOACTIVE;
-	put("== VESA BIOS modes (KEXVBE.COM)\r\n");
-	if (!CreateProcessA(exe, NULL, NULL, NULL, FALSE, 0, NULL, NULL, &si, &pi))
+	put(title);
+	if (!CreateProcessA(path, args[0] ? cmd : NULL, NULL, NULL, FALSE, 0, NULL, NULL, &si, &pi))
 	{
-		put("could not run KEXVBE.COM\r\n\r\n");
+		put("could not run it\r\n\r\n");
 		return;
 	}
 	WaitForSingleObject(pi.hProcess, 20000);
 	CloseHandle(pi.hThread);
 	CloseHandle(pi.hProcess);
-	f = CreateFileA("C:\\KEXVBE.TXT", GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
+	f = CreateFileA(out, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
 	if (f != INVALID_HANDLE_VALUE)
 	{
 		ReadFile(f, text, sizeof(text) - 1, &n, NULL);
@@ -329,4 +322,25 @@ static void vbe_modes(void)
 	text[n] = 0;
 	put(n ? text : "no output\r\n");
 	put("\r\n");
+}
+
+/* the VESA BIOS's modes: KEXVBE.COM (next to kexinfo.exe) asks the BIOS in a
+ * DOS box and writes C:\KEXVBE.TXT; KEXRES.EXE /L (in WINDOWS, when its component is
+ * installed, else next to kexinfo) reports the video BIOS's mode table and the panel */
+static void vbe_modes(void)
+{
+	char exe[MAX_PATH], *slash = 0, *p;
+	GetModuleFileNameA(NULL, exe, sizeof(exe));
+	for (p = exe; *p; p++)
+		if (*p == '\\')
+			slash = p;
+	if (!slash)
+		return;
+	lstrcpyA(slash + 1, "KEXVBE.COM");
+	dos_tool(exe, "", "C:\\KEXVBE.TXT", "== VESA BIOS modes (KEXVBE.COM)\r\n");
+	GetWindowsDirectoryA(exe, MAX_PATH - 16);
+	lstrcatA(exe, "\\KEXRES.EXE");
+	if (GetFileAttributesA(exe) == 0xFFFFFFFFul)
+		lstrcpyA(slash + 1, "KEXRES.EXE");
+	dos_tool(exe, "/L", "C:\\KEXRES.TXT", "== Native panel resolution (KEXRES.EXE /L)\r\n");
 }
