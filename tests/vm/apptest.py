@@ -56,6 +56,12 @@ import os
 if os.environ.get("KEXDBG"):   # debug KernelEx core: its log (unresolved imports...) to /tmp/apptest-debugcon.log
     for n in ("KernelEx.dll", "kexbases.dll", "kexbasen.dll"):
         FRESH["/home/claude/build/core-dbg/" + n] = "C:\\WINDOWS\\KernelEx\\" + n
+# KEXAPIHOOK=1: KernelEx core with its API hook and kexApiHook.dll (build_core.py --apihook,
+# /home/claude/build/core-apihook): Mypal's API calls logged to C:\MYPAL\*.log
+APIHOOK = bool(os.environ.get("KEXAPIHOOK"))
+if APIHOOK:
+    for n in ("KernelEx.dll", "kexApiHook.dll"):
+        FRESH["/home/claude/build/core-apihook/" + n] = "C:\\WINDOWS\\KernelEx\\" + n
 APISETS = Path("/home/claude/build/apisets")   # net/apisets/gen_apisets.py
 for f in sorted(APISETS.glob("api-ms-win-*.dll")):
     FRESH[str(f)] = "C:\\WINDOWS\\KernelEx\\" + f.name
@@ -68,7 +74,10 @@ KNOWN = """REGEDIT4
 """ + "".join(f'"{f.stem.upper()}"="{f.name}"\n' for f in sorted(APISETS.glob("api-ms-win-*.dll"))) + """
 [HKEY_LOCAL_MACHINE\\Software\\KernelEx\\AppSettings\\Configs]
 "*\\\\DLLLOAD.EXE"="WINXP"
-"""
+""" + ("""
+[HKEY_LOCAL_MACHINE\\Software\\KernelEx\\AppSettings\\Flags]
+"C:\\\\MYPAL\\\\MYPAL.EXE"=dword:00000008
+""" if APIHOOK else "")
 
 
 def fetch(name):
@@ -179,6 +188,14 @@ def test_mypal(a):
     check("Mypal 68 starts (a browser window, no error box)", code == STILL_RUNNING and "Mypal" in w and not box,
           f"exit {code:#x}, {shot('mypal')}\n{w[:1500]}")
     a.kill("mypal.exe")
+    if APIHOOK:   # the API logs, to /tmp/apptest-apilog
+        out = Path("/tmp/apptest-apilog")
+        out.mkdir(exist_ok=True)
+        for line in a.ls("C:\\MYPAL").splitlines():
+            n = line.split()[-1] if line.split() else ""
+            if n.upper().endswith(".LOG"):
+                (out / n).write_bytes(a.get("C:\\MYPAL\\" + n))
+                print("API log:", out / n)
     if box:   # which DLL does not load, and why
         a.put("/home/claude/build/core/dllload.exe", "C:\\DLLLOAD.EXE")
         for dll in ("xul.dll",):

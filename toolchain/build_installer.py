@@ -227,7 +227,7 @@ LAYOUT = {
     "drivers/usbwdm/sr9700/sr970098.inf": "usbwdm:sr9700/SR970098.INF",
     "drivers/usbwdm/sr9700/SR9700F.SYS": "usbwdm:sr9700/SR9700F.SYS",
     "drivers/usbwdm/uac2/uac2wdm.inf": "usbwdm:uac2/uac2wdm.inf",
-    "drivers/usbwdm/uac2/uac2wdm.sys": "usbwdm:uac2/uac2wdm.sys",
+    "drivers/usbwdm/uac2/uac2wdm.sys": "usbwdmsrc:uac2wdm.sys",
     "drivers/usbwdm/usbcom/usbcom.inf": "usbwdm:usbcom/USBCOM.INF",
     "drivers/usbwdm/usbcom/USBCOM.SYS": "usbwdmsrc:usbcom.sys",
     "drivers/usbwdm/usbcom/usbcomp.inf": "usbwdm:usbcom/USBCOMP.INF",

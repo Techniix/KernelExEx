@@ -30,8 +30,14 @@
 #include "apilog_params.h"
 #include "writer.h"
 
+#if defined(__clang__) || defined(__GNUC__)
+/* KernelExEx (clang): the stack slot holding this function's return address; needs
+ * -fno-omit-frame-pointer */
+#define _AddressOfReturnAddress() ((void*) ((char*) __builtin_frame_address(0) + 4))
+#else
 extern "C" void * _AddressOfReturnAddress(void);
 #pragma intrinsic(_AddressOfReturnAddress)
+#endif
 
 #define countof(x) (sizeof(x)/sizeof(x[0]))
 
@@ -240,7 +246,7 @@ bool filter_out(const char* target, const char* api)
  * so you have to be VERY careful what you call here if you don't want
  * to crash the system.
  */
-int kexApiHook_initonce(void)
+extern "C" int kexApiHook_initonce(void)
 {
 	hInst = GetCurrentModule();
 	DBGASSERT(hInst != NULL);
@@ -267,14 +273,14 @@ int kexApiHook_initonce(void)
  * so you have to be VERY careful what you call here if you don't want
  * to crash the system.
  */
-PROC kexApiHook_register(const char* caller, const char* target, const char* api, PROC orig)
+extern "C" PROC kexApiHook_register(const char* caller, const char* target, const char* api, PROC orig)
 {
 	char* new_api;
 	if (orig == NULL)
 		return orig;
 
 	//extract DLL file names
-	char* p;
+	const char* p;
 	p = strrchr(caller, '\\');
 	if (p) caller = p + 1;
 	p = strrchr(target, '\\');

@@ -77,6 +77,7 @@ class Build:
             self.base = [f for f in self.base if f != "-DNDEBUG"] + ["-D_DEBUG", "-DKEX_DEBUGCON", 
                                                                          "-include", str(ROOT / "common/kexdbgcon.h")]
         self.overlay = None
+        self.apihook = False
 
     # ---- compiling -------------------------------------------------
     def compile(self, name, sources, flags, cxx_for_c=False):
@@ -349,13 +350,31 @@ def build_core(b: Build):
     release_skip = {"debug.cpp", "debugproto.cpp", "apihook.cpp"}
     if b.debugcon:
         release_skip.discard("debug.cpp")
+    hook = []
+    if b.apihook:   # KernelEx's API hook (ApiHook/: kexApiHook.dll logs a program's API calls)
+        release_skip.discard("apihook.cpp")
+        hook = ["-D_ENABLE_APIHOOK"]
     srcs = [f for f in dsp_sources(d / "core.dsp") if f.name not in release_skip]
     objs = b.compile("core", ctor_order(srcs), [f"-I{d}", f"-I{ROOT / 'common'}", "-DKEXCORE_EXPORTS", "-D_USRDLL",
-                                                "-D_WIN32_WINNT=0x0410", *COMPAT])
+                                                "-D_WIN32_WINNT=0x0410", *hook, *COMPAT])
     res = b.resource("core", d / "Core.rc")
     b.link("KernelEx", [*objs, res], ["kexcrt", "k32ord", "kernel32", "user32", "gdi32", "advapi32", "comctl32"],
            base="0xBFA00000", entry="PreDllMain@12", implib="KernelEx", shared_sections=True,
            defs=ROOT / "toolchain/defs/KernelEx.def")
+
+
+def build_apilog(b: Build):
+    """kexApiHook.dll: KernelEx's API logging DLL (ApiHook/ApiLog), for a core built with
+    --apihook only: put it in C:\\WINDOWS\\KernelEx and set flag 8 (LDR_HOOK_APIS) for the
+    program in HKLM\\Software\\KernelEx\\AppSettings\\Flags; logs go to <module>.log.
+    A diagnostic tool, never shipped."""
+    if not b.apihook:
+        return
+    d = ROOT / "ApiHook/ApiLog"
+    objs = b.compile("apilog", [d / "apilog.cpp", d / "apilog_params.cpp", d / "writer.cpp"],
+                     [f"-I{d}", f"-I{ROOT / 'common'}", "-fno-omit-frame-pointer", "-D_WIN32_WINNT=0x0410", *COMPAT])
+    b.link("kexApiHook", objs, ["kexcrt", "kernel32", "user32"], base="0x77000000", entry="DllMain@12",
+           defs=ROOT / "toolchain/defs/kexApiHook.def")   # apilog.def's BASE= is not for lld
 
 
 def prepare_apilibs(b: Build):
@@ -850,7 +869,7 @@ STEPS = {"kexcrt": build_kexcrt, "k32ord": build_k32ord, "core": build_core, "ge
          "kexbases": build_kexbases, "kexbasen": build_kexbasen, "sheet": build_sheet, "kexCOM": build_kexcom,
          "auxiliary": build_auxiliary, "verify": build_verify, "vxd": build_vxd,
          "kexwifi": build_kexwifi, "kexvmm": build_kexvmm, "kexfatp": build_kexfatp, "kexramt": build_kexramt, "kexram": build_kexram, "kexfat": build_kexfat,
-         "kexacpi": build_kexacpi, "kexpower": build_kexpower, "kexmem": build_kexmem, "dostools": build_dostools, "kexinfo": build_kexinfo, "kexkeys": build_kexkeys, "kextouch": build_kextouch, "kexdiag": build_kexdiag, "kexidle": build_kexidle, "kexguest": build_kexguest, "rtstart": build_rtstart, "kextouchx": build_kextouch_exe, "kexmedia": build_kexmedia, "kexpatch": build_kexpatch}
+         "kexacpi": build_kexacpi, "kexpower": build_kexpower, "kexmem": build_kexmem, "dostools": build_dostools, "kexinfo": build_kexinfo, "kexkeys": build_kexkeys, "kextouch": build_kextouch, "kexdiag": build_kexdiag, "kexidle": build_kexidle, "kexguest": build_kexguest, "rtstart": build_rtstart, "kextouchx": build_kextouch_exe, "kexmedia": build_kexmedia, "kexpatch": build_kexpatch, "apilog": build_apilog}
 
 
 def main():
@@ -859,10 +878,13 @@ def main():
     ap.add_argument("--out", required=True, type=Path)
     ap.add_argument("-j", type=int, default=os.cpu_count() or 4)
     ap.add_argument("--only", action="append")
+    ap.add_argument("--apihook", action="store_true",
+                    help="core with KernelEx's API hook, plus kexApiHook.dll (API call logging); never ship it")
     ap.add_argument("--debugcon", action="store_true",
                     help="debug build that logs to I/O port 0xE9 (QEMU -debugcon, Bochs); never ship it")
     a = ap.parse_args()
     b = Build(a.sdk.resolve(), a.out.resolve(), a.j, a.debugcon)
+    b.apihook = a.apihook
     mingw_inc = Path((b.sdk / "MINGW_INCLUDE").read_text().strip())
     TREES = [ROOT / x for x in ("core", "common", "kexcrt", "sheet", "kexCOM", "auxiliary", "kexcontrol", "verify",
                                 "vxd", "kexwifi", "kexvmm")]

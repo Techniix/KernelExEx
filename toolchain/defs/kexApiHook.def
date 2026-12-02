@@ -1,0 +1,4 @@
+LIBRARY kexApiHook.dll
+EXPORTS
+	kexApiHook_initonce
+	kexApiHook_register
