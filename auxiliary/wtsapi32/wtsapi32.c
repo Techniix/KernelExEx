@@ -20,6 +20,7 @@
 #include <stdarg.h>
 #include <stdlib.h>
 #include <windows.h>
+#include "../common/ntmode.h"
 /*#include "windef.h"
 #include "winbase.h"*/
 #include "wtsapi32.h"
@@ -78,7 +79,7 @@ BOOL WINAPI DllMain (HINSTANCE hinstDLL, DWORD fdwReason, LPVOID lpvReserved)
 			OSVERSIONINFO osv;
 			osv.dwOSVersionInfoSize = sizeof(OSVERSIONINFO);
 			GetVersionEx(&osv);
-			if (osv.dwMajorVersion < 5)
+			if (osv.dwMajorVersion < 5 && !kex_exe_in_nt5_mode())
 				return FALSE;
 			DisableThreadLibraryCalls(hinstDLL);
 			WTSAPI32_hModule = hinstDLL;

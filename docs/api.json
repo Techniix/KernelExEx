@@ -3078,6 +3078,16 @@
     }
    ]
   },
+  "OLEAUT32.DLL": {
+   "note": "",
+   "functions": [
+    {
+     "name": "SetOaNoCache",
+     "kind": "new",
+     "provider": "kexrt"
+    }
+   ]
+  },
   "PDH.DLL": {
    "note": "auxiliary/pdh (stubs)",
    "functions": [

@@ -20,6 +20,7 @@
  */
 
 #include <windows.h>
+#include "../common/ntmode.h"
 
 #define UNIMPL_FUNC(name,params,val) \
 	unsigned long __declspec(naked) __stdcall name() \
@@ -39,7 +40,7 @@ BOOL WINAPI DllMain (HINSTANCE hinstDLL, DWORD fdwReason, BOOL bLoadStatic)
 			OSVERSIONINFO osv;
 			osv.dwOSVersionInfoSize = sizeof(OSVERSIONINFO);
 			GetVersionEx(&osv);
-			if (osv.dwMajorVersion < 5)
+			if (osv.dwMajorVersion < 5 && !kex_exe_in_nt5_mode())
 				return FALSE;
 		}
 		DisableThreadLibraryCalls(hinstDLL);

@@ -8,6 +8,12 @@ typedef struct
 	unsigned long addr;
 } kexrt_api;
 
+typedef struct
+{
+	unsigned short ord;
+	unsigned long addr;
+} kexrt_ord_api;   /* apilib_unnamed_api */
+
 extern const kexrt_api kexrt_kernel32_apis[];
 extern const int kexrt_kernel32_count;
 extern const kexrt_api kexrt_ws2_32_apis[];
@@ -30,6 +36,10 @@ extern const kexrt_api kexrt_user32_apis[];
 extern const int kexrt_user32_count;
 extern const kexrt_api kexrt_ole32_apis[];
 extern const int kexrt_ole32_count;
+extern const kexrt_api kexrt_oleaut32_apis[];
+extern const int kexrt_oleaut32_count;
+extern const kexrt_ord_api kexrt_oleaut32_ords[];
+extern const int kexrt_oleaut32_ord_count;
 
 void kexrt_fls_thread_exit(void);
 void kx_sync_thread_detach(void);

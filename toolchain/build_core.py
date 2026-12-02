@@ -446,8 +446,8 @@ AUX = {
     "msimg32": (["kernel32", "gdi32"], True, "msimgme.rc"),
     "pdh": (["k32ord", "kernel32"], False, None),
     "psapi": (["kernel32", "KernelEx"], False, None),
-    "uxtheme": (["k32ord", "kernel32", "user32", "gdi32"], False, None),
-    "wtsapi32": (["kernel32", "gdi32"], True, None),
+    "uxtheme": (["k32ord", "kernel32", "user32", "gdi32", "KernelEx"], False, None),
+    "wtsapi32": (["kernel32", "user32", "gdi32", "KernelEx"], True, None),
     "userenv": (["kernel32", "gdi32", "shell32", "shlwapi"], False, None),
 }
 
@@ -721,6 +721,8 @@ def build_rtstart(b: Build):
     b.link("rttickm", objs, ["kexcrt", "msvcrt", "kernel32"], base="0x400000", entry="entrypoint", kind="exe")
     objs = b.compile("rtrand", [d / "rtstart.c"], ["-D_WIN32_WINNT=0x0600", "-DRT_RANDOM", *COMPAT])
     b.link("rtrand", objs, ["kexcrt", "advapi32", "kernel32"], base="0x400000", entry="entrypoint", kind="exe")
+    objs = b.compile("dllload", [d / "dllload.c"], ["-D_WIN32_WINNT=0x0400", *COMPAT])
+    b.link("dllload", objs, ["kexcrt", "user32", "kernel32"], base="0x400000", entry="entrypoint", kind="exe")
 
 
 def build_kextouch_exe(b: Build):

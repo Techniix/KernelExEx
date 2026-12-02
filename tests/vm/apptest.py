@@ -47,8 +47,14 @@ FRESH = {  # built file -> installed path
     "/home/claude/build/win9x/winhttp.dll": "C:\\WINDOWS\\KernelEx\\winhttp.dll",
     "/home/claude/build/win9x/normaliz.dll": "C:\\WINDOWS\\KernelEx\\normaliz.dll",
     "/home/claude/build/core/auxiliary/psapi.dll": "C:\\WINDOWS\\KernelEx\\psapi.dll",
+    "/home/claude/build/core/auxiliary/uxtheme.dll": "C:\\WINDOWS\\KernelEx\\uxtheme.dll",
+    "/home/claude/build/core/auxiliary/wtsapi32.dll": "C:\\WINDOWS\\KernelEx\\wtsapi32.dll",
     "/home/claude/build/core/KernelEx.dll": "C:\\WINDOWS\\KernelEx\\KernelEx.dll",
 }
+import os
+if os.environ.get("KEXDBG"):   # debug KernelEx core: its log (unresolved imports...) to /tmp/apptest-debugcon.log
+    for n in ("KernelEx.dll", "kexbases.dll", "kexbasen.dll"):
+        FRESH["/home/claude/build/core-dbg/" + n] = "C:\\WINDOWS\\KernelEx\\" + n
 APISETS = Path("/home/claude/build/apisets")   # net/apisets/gen_apisets.py
 for f in sorted(APISETS.glob("api-ms-win-*.dll")):
     FRESH[str(f)] = "C:\\WINDOWS\\KernelEx\\" + f.name
@@ -58,7 +64,10 @@ KNOWN = """REGEDIT4
 [HKEY_LOCAL_MACHINE\\Software\\KernelEx\\KnownDLLs]
 "DBGHELP"="DBGHELP.DLL"
 "NORMALIZ"="NORMALIZ.DLL"
-""" + "".join(f'"{f.stem.upper()}"="{f.name}"\n' for f in sorted(APISETS.glob("api-ms-win-*.dll")))
+""" + "".join(f'"{f.stem.upper()}"="{f.name}"\n' for f in sorted(APISETS.glob("api-ms-win-*.dll"))) + """
+[HKEY_LOCAL_MACHINE\\Software\\KernelEx\\AppSettings\\Configs]
+"*\\\\DLLLOAD.EXE"="WINXP"
+"""
 
 
 def fetch(name):
@@ -169,6 +178,15 @@ def test_mypal(a):
     check("Mypal 68 starts (a browser window, no error box)", code == STILL_RUNNING and "Mypal" in w and not box,
           f"exit {code:#x}, {shot('mypal')}\n{w[:1500]}")
     a.kill("mypal.exe")
+    if box:   # which DLL does not load, and why
+        a.put("/home/claude/build/core/dllload.exe", "C:\\DLLLOAD.EXE")
+        for dll in ("xul.dll",):
+            code, _ = a.run(f"C:\\DLLLOAD.EXE C:\\MYPAL\\{dll}", timeout_ms=60000)
+            print(f"  {dll}: exit {code}", a.get("C:\\DLLLOAD.TXT").decode("latin-1").strip())
+            w = crash_box(a)
+            if w:
+                print(w)
+                a.kill("dllload.exe")
 
 
 def vlc_log(a, name):
@@ -247,7 +265,9 @@ def main():
             subprocess.run(["unzip", "-qo", str(fetch("vlc")), "-d", str(d)], check=True)
         files[str(d / "vlc-3.0.24")] = "C:\\"
     cpu = next((x.split("=", 1)[1] for x in sys.argv if x.startswith("--cpu=")), "pentium2")
-    with GuestVM("/tmp/apptest", base=BASE, files=files, keep="--keep" in sys.argv, mem=256, cpu=cpu) as g:
+    extra = ["-debugcon", "file:/tmp/apptest-debugcon.log"] if os.environ.get("KEXDBG") else []
+    with GuestVM("/tmp/apptest", base=BASE, files=files, keep="--keep" in sys.argv, mem=256, cpu=cpu,
+                 extra=extra) as g:
         g.agent.codepage = "cp949"   # the test image is Korean Windows 98 SE
         t0 = time.time()
         global G

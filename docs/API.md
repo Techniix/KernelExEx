@@ -30,6 +30,7 @@ Kinds:
 | NORMALIZ.DLL | 1 | 0 | 0 | 0 | normaliz.dll |
 | NTDLL.DLL | 5 | 0 | 0 | 0 | kexrt |
 | OLE32.DLL | 3 | 0 | 0 | 0 | kexbasen, kexrt |
+| OLEAUT32.DLL | 1 | 0 | 0 | 0 | kexrt |
 | PDH.DLL | 71 | 0 | 0 | 0 | pdh.dll |
 | PSAPI.DLL | 18 | 0 | 0 | 0 | psapi.dll |
 | RPCRT4.DLL | 0 | 4 | 0 | 0 | kexbasen |
@@ -157,6 +158,11 @@ net/normaliz: IdnToAscii (Punycode from Wine)
 ## OLE32.DLL
 
 **new** (3): `CoAllowSetForegroundWindow`, `CoGetContextToken`, `CoWaitForMultipleHandles`
+
+
+## OLEAUT32.DLL
+
+**new** (1): `SetOaNoCache`
 
 
 ## PDH.DLL

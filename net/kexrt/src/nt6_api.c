@@ -367,3 +367,21 @@ const int kexrt_ole32_count = sizeof(kexrt_ole32_apis) / sizeof(kexrt_ole32_apis
 /* NETAPI32 additions, merged into misc_api.c's table by name below */
 DWORD WINAPI k_NetUserGetInfo_ex(LPCWSTR s, LPCWSTR u, DWORD l, LPBYTE *b) { return k_NetUserGetInfo(s, u, l, b); }
 DWORD WINAPI k_NetGetDCName_ex(LPCWSTR s, LPCWSTR d, LPBYTE *b) { return k_NetGetDCName(s, d, b); }
+
+/* ---------------- OLEAUT32 ----------------
+ * SetOaNoCache (ordinal 327 since NT 4; Mypal's xul.dll imports it by ordinal): turns
+ * off the BSTR cache, which 98's oleaut32 can only have on; nothing to do. */
+static void WINAPI k_SetOaNoCache(void)
+{
+}
+
+const kexrt_api kexrt_oleaut32_apis[] = {
+	{ "SetOaNoCache", (unsigned long)k_SetOaNoCache },
+};
+const int kexrt_oleaut32_count = sizeof(kexrt_oleaut32_apis) / sizeof(kexrt_oleaut32_apis[0]);
+
+/* by ordinal (sorted) */
+const kexrt_ord_api kexrt_oleaut32_ords[] = {
+	{ 327, (unsigned long)k_SetOaNoCache },
+};
+const int kexrt_oleaut32_ord_count = sizeof(kexrt_oleaut32_ords) / sizeof(kexrt_oleaut32_ords[0]);

@@ -20,7 +20,7 @@ typedef struct
 	int ordinal_apis_count;
 } apilib_api_table;
 
-static apilib_api_table tables[12];
+static apilib_api_table tables[13];
 
 __declspec(dllexport) const apilib_api_table *get_api_table(void)
 {
@@ -57,7 +57,12 @@ __declspec(dllexport) const apilib_api_table *get_api_table(void)
 	tables[10].target_library = "OLE32.DLL";
 	tables[10].named_apis = kexrt_ole32_apis;
 	tables[10].named_apis_count = kexrt_ole32_count;
-	tables[11].target_library = NULL;
+	tables[11].target_library = "OLEAUT32.DLL";
+	tables[11].named_apis = kexrt_oleaut32_apis;
+	tables[11].named_apis_count = kexrt_oleaut32_count;
+	tables[11].ordinal_apis = kexrt_oleaut32_ords;
+	tables[11].ordinal_apis_count = kexrt_oleaut32_ord_count;
+	tables[12].target_library = NULL;
 	return tables;
 }
 
