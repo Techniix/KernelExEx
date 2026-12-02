@@ -18,7 +18,7 @@ touchpad), earlier Dell Vostro 1440, Dell Latitude E6410 notes, MSI 848P Neo2-V.
 | Component | Files | State |
 |---|---|---|
 | KernelEx core 4.5.2 + API extensions, compatibility modes | core/, apilibs/, vxd/ | B I(1) |
-| Vista/7 API additions (+ MSVCRT _s, GetAdaptersAddresses, NetShareEnum, WSASendMsg for VLC 3) | kexrt.dll | B I; E (apptest: 7-Zip 26.06, VLC 3.0.24, 2026-12-01) |
+| Vista/7 API additions (+ MSVCRT _s, GetAdaptersAddresses, NetShareEnum, WSASendMsg for VLC 3) | kexrt.dll | B I (VLC/7-Zip functions: 44) E (apptest: 7-Zip 26.06, VLC 3.0.24, 2026-12-01) |
 | Unicode layer (MSLU replacement) | kexuni.dll | B I |
 | More than 1 GB / up to 2 GB / up to ~3.5 GB RAM | KEXMEM, kexpatch /mem (PATCHMEM method, R. Loew) | B I(26-27) E (QEMU 2048/3072/3560 MB) |
 | Swap file in RAM above the limit (RAM disk Z:) | KEXRAM.VXD | B I(28) |
@@ -68,7 +68,7 @@ touchpad), earlier Dell Vostro 1440, Dell Latitude E6410 notes, MSI 848P Neo2-V.
 | USB RNDIS / tethering | kexrndis.sys (OpenBSD urndis) | B I(3) E |
 | USB CDC Ethernet | kexcdce.sys | B I(4) E |
 | virtio-net | kexvio.sys | B I E |
-| Atheros PCI/PCIe Wi-Fi (AR9285 = E6510) | kexathn.sys (OpenBSD athn) | B I(31); no emulator device; no result recorded |
+| Atheros PCI/PCIe Wi-Fi (AR9285 = E6510) | kexathn.sys (OpenBSD athn) | B I(31; retries ifup while the radio switch is off: 44); no emulator device; no result recorded |
 | Realtek USB Wi-Fi (rtwn, 115 adapters) | kexrtwn.sys | B I(5) E (simulated RTL8821AU) |
 | Realtek USB Wi-Fi, older (urtwn) | kexurtwn.sys | B I(4) |
 | Wi-Fi stack (net80211, WPA2 in software) + program | kex80211, kexwifi.exe/.cpl | B I |
@@ -103,7 +103,7 @@ touchpad), earlier Dell Vostro 1440, Dell Latitude E6410 notes, MSI 848P Neo2-V.
 | Component | Files | State |
 |---|---|---|
 | Mouse integration (vmmouse) | kexvmm.exe, KEXVMM.VXD | B I |
-| Guest agent: clipboard, files, programs, Send To, window text, end programs | kexguest.exe, tools/kexguest_host.py | B I(43; W/Q requests: next build) E (tests/vm/guesttest.py, apptest.py) |
+| Guest agent: clipboard, files, programs, Send To, window text, end programs | kexguest.exe, tools/kexguest_host.py | B I(43; W/Q requests: 44) E (tests/vm/guesttest.py, apptest.py) |
 
 ## Laptop and power
 
