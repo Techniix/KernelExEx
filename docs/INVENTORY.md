@@ -62,7 +62,7 @@ touchpad), earlier Dell Vostro 1440, Dell Latitude E6410 notes, MSI 848P Neo2-V.
 | ... webcam: uvc98 (uvcm2.sys) built from our source, shipped from build 47 | build_usbwdm.py --only uvcm2 | B I(47) E (tests/usb/redirtest.py uvc: SIMULATED UVC camera on 98's UHCI stack, a 160x120 frame of bars through Video for Windows) |
 | ... USB MIDI: usbmidi.sys built from our source (C++), shipped from build 47 | build_usbwdm.py --only usbmidi | B I(47) E (redirtest.py midi: SIMULATED MIDI interface on UHCI, note on/off + CC out through winmm and echoed back in) |
 | ... USB audio 1.0: uac1wdm.sys built from our source (C++ PortCls miniport; not in setup, as upstream: opt-in) | build_usbwdm.py --only uac1wdm | B E (bench uaudio-uac1-src: QEMU usb-audio on kexehci plays TADA.WAV) |
-| ... USB audio 2.0: uac2wdm.sys built from our source (setup still ships upstream's build) | build_usbwdm.py --only uac2wdm | B (redirtest.py uac2 on kexehci: binds with no problem code; the restart after it hangs on a black screen, open) |
+| ... USB audio 2.0: uac2wdm.sys built from our source (setup still ships upstream's build) | build_usbwdm.py --only uac2wdm | B E (redirtest.py uac2: SIMULATED UAC2 high-speed card on kexehci, Sound Recorder plays TADA.WAV, the device receives it) |
 | ... libusb-win32 driver (LIBUSB0.SYS, LGPL) built from our source, shipped from build 47; DLL/TESTLIBU are upstream's | build_usbwdm.py --only libusb0 | B I(47) E (redirtest.py libusb: a device as 16C0:05DC, TESTLIBU reads its strings) |
 | ... USB MTP/PTP (usbmtp.sys; upstream unreleased, not in setup) | build_usbwdm.py --only usbmtp | B E (redirtest.py mtp: SIMULATED camera, a PTP session OpenSession..CloseSession through usbmtp) |
 

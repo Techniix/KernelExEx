@@ -185,8 +185,12 @@ Rules and procedures are in `CLAUDE.md`; this file is facts.
   files (redirtest.py floppy). usb-wdm-free's usbflop INF instead needs NUSB's
   USBSTOR.SYS on 98 SE, which we do not ship.
 - uac2 (UAC 2.0, hs24 profile) on kexehci: kexehci splits the composite device, uac2wdm
-  binds MI_00 with no problem code, but sound needs a restart and that restart (device
-  still plugged) stayed on a black screen through two power cycles (2026-12-02). Open.
+  binds MI_00, and after a restart Windows plays through it (iTDs, 32 packets per URB,
+  0 errors; redirtest.py uac2). A hot-plugged usbredir device does not survive a power
+  cycle (a new QEMU), and restarts here often hit the first-start hang: restart cases
+  put the device on QEMU's command line (chardev reconnect=2) with the emulator served
+  in a loop. Sound Recorder (/play /close) exits 1 after playing: judge by the device.
+  Debug output across power cycles: isa-debugcon on a file chardev with append=on.
 - New Hardware wizards for a hot-plugged device can wait at their first page:
   GuestVM.answer_wizards() presses Enter while a wizard window is up (kexguest W; the
   Korean image's titles say 마법사, so the agent decodes cp949).

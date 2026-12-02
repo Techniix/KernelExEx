@@ -21,6 +21,7 @@ wizard binds it, KEXINFO checks the device has no problem code, and a test progr
         midiloop.exe: note on/off and a controller out through winmm, back in
 
 usage: redirtest.py uvc|uac2|libusb|mtp|floppy|midi [driver.sys]   GPLv2."""
+import os
 import subprocess
 import sys
 import time
@@ -64,6 +65,7 @@ CASES = {
     "uac2": dict(emu=[WDM / "audio/uac2/uacemu.py", "--profile", "hs24", "--pcm", "/tmp/redir-uac2.pcm"],
                  drivers=[BUILT / "uac2wdm.sys", WDM.parent / "free/audio/uac2/w98se-me/uac2wdm.inf"], ehci=True,
                  devid="VID_FFFF&PID_0201", sysname="uac2wdm", restart=True,
+                 any_exit=True,   # Sound Recorder's exit code says nothing (1 after playing)
                  run="C:\\WINDOWS\\SNDREC32.EXE /play /close C:\\WINDOWS\\MEDIA\\TADA.WAV"),
     # libusb-win32's driver on a device it is told to own (its INF lists VID/PID only):
     # uacemu's full-speed device presented as a USBasp (16C0:05DC); TESTLIBU.EXE (theirs,
@@ -126,7 +128,9 @@ def floppy_ok(a):
 def pcm_ok():
     """uac2: what reached the device is TADA.WAV, not silence"""
     import array
-    pcm = Path("/tmp/redir-uac2.pcm").read_bytes()
+    import glob
+    files = sorted(glob.glob("/tmp/redir-uac2*.pcm"), key=lambda f: Path(f).stat().st_size)
+    pcm = Path(files[-1]).read_bytes() if files else b""
     x = array.array("h", pcm[:len(pcm) // 2 * 2])
     peak = max((abs(v) for v in x), default=0)
     check(f"the device received sound ({len(pcm)} bytes, peak {peak})", peak > 1000)
@@ -147,21 +151,52 @@ def main():
     files = {str(CORE / "kexinfo.exe"): "C:\\KEXINFO.EXE"}
     if "prog" in c:
         files[str(c["prog"])] = "C:\\" + c["prog"].name.upper()
-    Path("/tmp/redir-uac2.pcm").unlink(missing_ok=True)
+    import glob
+    for f in glob.glob("/tmp/redir-uac2*.pcm"):
+        Path(f).unlink()
     drivers, extra, bus = [str(d) for d in c["drivers"]], ["-usb"], None
+    dbg = os.environ.get("REDIR_DEBUGCON")   # a file: port E9 output (debug builds of the drivers)
     if c.get("ehci"):
-        drivers += ["/home/claude/build/kexusb/kexehci.sys", str(ROOT / "drivers/usb/ehci/kexehci.inf")]
+        drivers += [os.environ.get("REDIR_KEXEHCI", "/home/claude/build/kexusb/kexehci.sys"),
+                    str(ROOT / "drivers/usb/ehci/kexehci.inf")]
         extra, bus = ["-device", "ich9-usb-ehci1,id=ehci"], "ehci.0"
+    if dbg:   # appended to, so a power cycle (a new QEMU) keeps what came before
+        extra += ["-chardev", f"file,id=dbgc,path={dbg},append=on", "-device", "isa-debugcon,chardev=dbgc"]
+    # restart cases: the device is on QEMU's command line, so it stays across restarts and
+    # power cycles; the emulator serves each new connection (a thread, one log per connection)
+    stop, served = [], []
+    if c.get("restart"):
+        import threading
+
+        def serve():
+            n = 0
+            while not stop:
+                n += 1
+                lg = log.with_suffix(f".{n}.jsonl")
+                lg.unlink(missing_ok=True)
+                args = [str(x).replace(".pcm", f".{n}.pcm") for x in c["emu"]]   # uacemu: a new PCM file each time
+                px = subprocess.Popen([sys.executable, *args, "--port", str(port), "--log", str(lg)],
+                                      stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT)
+                served.append(lg)
+                while px.poll() is None and not stop:
+                    time.sleep(0.5)
+                if stop:
+                    px.kill()
+        threading.Thread(target=serve, daemon=True).start()
+        time.sleep(2)
+        extra += ["-chardev", f"socket,id=dev0,host=127.0.0.1,port={port},reconnect=2",
+                  "-device", "usb-redir,chardev=dev0" + (f",bus={bus}" if bus else "")]
     try:
         with GuestVM(f"/tmp/redir-{which}", base=apptest.BASE, drivers=drivers, cpu="core2duo", extra=extra,
                      files=files) as g:
             g.restart()   # the USB controller is new to the base image: installed, then a restart
-            extra = c["emu_extra"]() if "emu_extra" in c else []
-            emu = subprocess.Popen([sys.executable, *map(str, c["emu"]), "--port", str(port), "--log", str(log), *extra],
-                                   stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
-            emu.stdout.readline()   # "... listening on 127.0.0.1:port"
-            g.plug_usbredir(port, "dev0", bus)
-            time.sleep(30)
+            if not c.get("restart"):
+                extra = c["emu_extra"]() if "emu_extra" in c else []
+                emu = subprocess.Popen([sys.executable, *map(str, c["emu"]), "--port", str(port), "--log", str(log),
+                                        *extra], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+                emu.stdout.readline()   # "... listening on 127.0.0.1:port"
+                g.plug_usbredir(port, "dev0", bus)
+                time.sleep(30)
             g.answer_wizards()   # the New Hardware wizard binds the driver from the INF already in place
             g.screenshot(f"/tmp/redir-{which}-wizard.png")
             if c.get("restart"):   # a new sound device becomes Windows' playback device at the next start
@@ -181,7 +216,8 @@ def main():
                 code, outp = a.run(prog, capture=bool(c.get("capture")), timeout_ms=180000)
                 txt = a.get(c["out"]).decode("latin-1") if "out" in c else outp.decode("latin-1")
                 print(txt)
-                check(f"{prog} exits 0", code == 0, f"exit code {code:#x}\n{txt}")
+                check(f"{prog} " + ("ran" if c.get("any_exit") else "exits 0"),
+                      code != 0xFFFFFFFD if c.get("any_exit") else code == 0, f"exit code {code:#x}\n{txt}")
             if which == "uvc" and code == 0:
                 frame_ok(a)
             if which == "floppy":
@@ -193,8 +229,11 @@ def main():
             if which == "libusb":
                 check("TESTLIBU reads the device's strings through libusb0", "UAC2 fs - SIMULATED" in txt, txt)
     finally:
+        stop.append(1)
         if emu:
             emu.kill()
+    if served:
+        log = served[-1]
     if which == "uac2":
         pcm_ok()
     print(log.read_text()[-1200:] if log.exists() else "no emulator log")

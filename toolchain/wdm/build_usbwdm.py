@@ -89,6 +89,8 @@ def main():
     ap.add_argument("--out", default=str(wdm.ROOT.parent / "build" / "usbwdm-src"))
     ap.add_argument("--sdk", default=str(wdm.ROOT.parent / "build" / "sdk"))
     ap.add_argument("--only", nargs="*")
+    ap.add_argument("-D", dest="defines", action="append", default=[],
+                    help="an extra define for every driver built (e.g. -D UAC_TRACE_E9=1 for a trace build)")
     a = ap.parse_args()
     src, out, sdk = Path(a.src), Path(a.out), Path(a.sdk)
     out.mkdir(parents=True, exist_ok=True)
@@ -99,7 +101,8 @@ def main():
         d = src / "src" / pkg
         dout = out / name
         dout.mkdir(exist_ok=True)
-        flags = wdm.MSVC_COMPAT + ["-DDBG=0", "-I", str(d), "-I", str(d.parent / "common")] + defs
+        flags = wdm.MSVC_COMPAT + ["-DDBG=0", "-I", str(d), "-I", str(d.parent / "common")] + defs + \
+            ["-D" + x for x in a.defines]
         srcs = sources(d, mods)
         objs = wdm.compile([c for c in srcs if c.suffix == ".c"], dout, sdk, flags)
         objs += wdm.compile([c for c in srcs if c.suffix == ".cpp"], dout, sdk, flags + CXX)
