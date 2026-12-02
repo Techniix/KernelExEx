@@ -184,6 +184,9 @@ Rules and procedures are in `CLAUDE.md`; this file is facts.
 - USB floppies (UFI over CBI) work on our kexumass with Windows' NTMAP on top, no NUSB
   files (redirtest.py floppy). usb-wdm-free's usbflop INF instead needs NUSB's
   USBSTOR.SYS on 98 SE, which we do not ship.
+- uac2 (UAC 2.0, hs24 profile) on kexehci: kexehci splits the composite device, uac2wdm
+  binds MI_00 with no problem code, but sound needs a restart and that restart (device
+  still plugged) stayed on a black screen through two power cycles (2026-12-02). Open.
 - New Hardware wizards for a hot-plugged device can wait at their first page:
   GuestVM.answer_wizards() presses Enter while a wizard window is up (kexguest W; the
   Korean image's titles say 마법사, so the agent decodes cp949).

@@ -45,7 +45,7 @@ touchpad), earlier Dell Vostro 1440, Dell Latitude E6410 notes, MSI 848P Neo2-V.
 | SATA AHCI (+ boot disk through it, advanced) | kexahci.mpd, kexinfo /reinstall /ahci | B I(20, 37) E (tests/storage/ahciboot.py) |
 | NVMe | kexnvme.mpd | B I(20) E |
 | USB mass storage | kexumass.sys | B I(11) E (bench ehci-storage) |
-| ... USB floppy drives (UFI over CBI/CB) | kexumass.sys | B E (redirtest.py floppy: SIMULATED CBI drive gets a letter, a 200 KiB file reads back, CRC-32 right); in setup from build 47 |
+| ... USB floppy drives (UFI over CBI/CB) | kexumass.sys | B I(47) E (redirtest.py floppy: SIMULATED CBI drive gets a letter, a 200 KiB file reads back, CRC-32 right); in setup from build 47 |
 | exFAT (read-only, experimental) | KEXFAT.VXD, fs/exfat | B I(18-19) |
 | SD card readers (SDHCI, Ricoh quirks) | kexsdhc.mpd | B I(32) E (tests/storage/sdtest.py) |
 
@@ -59,11 +59,11 @@ touchpad), earlier Dell Vostro 1440, Dell Latitude E6410 notes, MSI 848P Neo2-V.
 | Controller back to the BIOS at shutdown (USB keyboard in DOS) | kexehci | B I(41) |
 | usb-wdm-free set (serial, printers, USB Ethernet, webcams, UAC2/MIDI, absptr, libusb) | toolchain/fetch_usbwdm.py | I(38) |
 | ... built from our source: usbcom, absptr shipped; rtl815x, ax179f, ax772f, sr9700f, usbprn, xpad98, cdcnet build | toolchain/wdm/build_usbwdm.py | B E (usbcom-src, absptr) |
-| ... webcam: uvc98 (uvcm2.sys) built from our source, shipped from build 47 | build_usbwdm.py --only uvcm2 | B E (tests/usb/redirtest.py uvc: SIMULATED UVC camera on 98's UHCI stack, a 160x120 frame of bars through Video for Windows) |
-| ... USB MIDI: usbmidi.sys built from our source (C++), shipped from build 47 | build_usbwdm.py --only usbmidi | B E (redirtest.py midi: SIMULATED MIDI interface on UHCI, note on/off + CC out through winmm and echoed back in) |
+| ... webcam: uvc98 (uvcm2.sys) built from our source, shipped from build 47 | build_usbwdm.py --only uvcm2 | B I(47) E (tests/usb/redirtest.py uvc: SIMULATED UVC camera on 98's UHCI stack, a 160x120 frame of bars through Video for Windows) |
+| ... USB MIDI: usbmidi.sys built from our source (C++), shipped from build 47 | build_usbwdm.py --only usbmidi | B I(47) E (redirtest.py midi: SIMULATED MIDI interface on UHCI, note on/off + CC out through winmm and echoed back in) |
 | ... USB audio 1.0: uac1wdm.sys built from our source (C++ PortCls miniport; not in setup, as upstream: opt-in) | build_usbwdm.py --only uac1wdm | B E (bench uaudio-uac1-src: QEMU usb-audio on kexehci plays TADA.WAV) |
-| ... USB audio 2.0: uac2wdm.sys built from our source | build_usbwdm.py --only uac2wdm | B (redirtest.py uac2: in progress) |
-| ... libusb-win32 driver (LIBUSB0.SYS, LGPL) built from our source, shipped from build 47; DLL/TESTLIBU are upstream's | build_usbwdm.py --only libusb0 | B E (redirtest.py libusb: a device as 16C0:05DC, TESTLIBU reads its strings) |
+| ... USB audio 2.0: uac2wdm.sys built from our source (setup still ships upstream's build) | build_usbwdm.py --only uac2wdm | B (redirtest.py uac2 on kexehci: binds with no problem code; the restart after it hangs on a black screen, open) |
+| ... libusb-win32 driver (LIBUSB0.SYS, LGPL) built from our source, shipped from build 47; DLL/TESTLIBU are upstream's | build_usbwdm.py --only libusb0 | B I(47) E (redirtest.py libusb: a device as 16C0:05DC, TESTLIBU reads its strings) |
 | ... USB MTP/PTP (usbmtp.sys; upstream unreleased, not in setup) | build_usbwdm.py --only usbmtp | B E (redirtest.py mtp: SIMULATED camera, a PTP session OpenSession..CloseSession through usbmtp) |
 
 ## Networking
