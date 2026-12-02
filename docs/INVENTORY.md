@@ -58,6 +58,7 @@ touchpad), earlier Dell Vostro 1440, Dell Latitude E6410 notes, MSI 848P Neo2-V.
 | Controller back to the BIOS at shutdown (USB keyboard in DOS) | kexehci | B I(41) |
 | usb-wdm-free set (serial, printers, USB Ethernet, webcams, UAC2/MIDI, absptr, libusb) | toolchain/fetch_usbwdm.py | I(38) |
 | ... built from our source: usbcom, absptr shipped; rtl815x, ax179f, ax772f, sr9700f, usbprn, xpad98, cdcnet build | toolchain/wdm/build_usbwdm.py | B E (usbcom-src, absptr) |
+| ... webcam: uvc98 (uvcm2.sys) built from our source, shipped from build 47 | build_usbwdm.py --only uvcm2 | B E (tests/usb/uvctest.py: SIMULATED UVC camera on 98's UHCI stack, a 160x120 frame of bars through Video for Windows) |
 
 ## Networking
 

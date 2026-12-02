@@ -37,6 +37,9 @@ DRIVERS = {
                "net/cdcnet/w98se-me/CDCNET.SYS"),
     # the port VxD (USBCOMV.VXD, VCOMM) stays usb-wdm-free's build: it needs the 98 DDK's VxD headers
     "usbcom": ("serial/usbcom", "usbcom ucio acmcore chipcore ftdibaud", [], "serial/usbcom/w98se-me/USBCOM.SYS"),
+    # USB video class (webcams): a STREAM.SYS minidriver
+    "uvcm2": ("video/uvc98", "uvcm1 uvcwork uvcport uvcportn uvcflow uvcown uvcgen uvcusb uvcdesc uvcctrl uvcneg "
+              "uvciso uvcpay uvcfmt", ["-DUVWORK_USB=1", "-D_WIN32_WINNT=0x0500"], "video/uvc98/w98se-me/uvcm2.sys"),
 }
 
 

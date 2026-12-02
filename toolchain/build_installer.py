@@ -238,7 +238,7 @@ LAYOUT = {
     "drivers/usbwdm/usbprn/USBPRN.SYS": "usbwdm:usbprn/USBPRN.SYS",
     "drivers/usbwdm/usbprn/USBPRNMN.DLL": "usbwdm:usbprn/USBPRNMN.DLL",
     "drivers/usbwdm/uvc98/uvcm298.inf": "usbwdm:uvc98/UVCM298.INF",
-    "drivers/usbwdm/uvc98/uvcm2.sys": "usbwdm:uvc98/uvcm2.sys",
+    "drivers/usbwdm/uvc98/uvcm2.sys": "usbwdmsrc:uvcm2.sys",
 }
 
 

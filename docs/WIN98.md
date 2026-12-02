@@ -156,6 +156,18 @@ Rules and procedures are in `CLAUDE.md`; this file is facts.
 - QEMU's EHCI runs iTDs but skips every siTD ("split transfers are not implemented"), and
   has no high-speed iso device: tests/usb/qemu-usb-audio-hs.patch adds usb-audio
   highspeed=on (bInterval 4: 1 ms) to our QEMU build.
+- Webcams (uvc98's uvcm2.sys, built here, tests/usb/uvctest.py): 98 SE's own usbhub does
+  not split a composite camera (compatible IDs end in USB\COMPOSITE, no Class_0E
+  interface IDs), so only UVCM298.INF's whole-device line binds; the class lines need
+  kexehci's per-function PDOs. Test with usb-wdm-free's uvcsim.py (isochronous, default
+  046D:094C, `--speed full` on UHCI), not uvcemu.py (bulk FFFF:0002, no INF line: problem
+  1). Plug the usbredir device in after Windows is up (chardev-add + device_add); the
+  PIIX3 UHCI is new hardware to the base image, so restart once first. capgrab.exe goes
+  AVICap -> "Microsoft WDM Image Capture" -> stream.sys -> uvcm2.
+- Building uvcm2 with MinGW: strmini.h's StreamClass{Device,Stream}Notification must be
+  variadic __cdecl (toolchain/wdm/include/strmini.h), ksmedia.h needs TCHAR; 98's
+  stream.sys does export both notifications (net/tools/exports/win98se-wdm/stream.sys.txt
+  regenerated from the real file: 21 names).
 
 ## Power
 

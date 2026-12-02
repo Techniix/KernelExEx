@@ -721,6 +721,8 @@ def build_rtstart(b: Build):
     b.link("rttickm", objs, ["kexcrt", "msvcrt", "kernel32"], base="0x400000", entry="entrypoint", kind="exe")
     objs = b.compile("rtrand", [d / "rtstart.c"], ["-D_WIN32_WINNT=0x0600", "-DRT_RANDOM", *COMPAT])
     b.link("rtrand", objs, ["kexcrt", "advapi32", "kernel32"], base="0x400000", entry="entrypoint", kind="exe")
+    objs = b.compile("capgrab", [d / "capgrab.c"], ["-D_WIN32_WINNT=0x0400", *COMPAT])
+    b.link("capgrab", objs, ["kexcrt", "user32", "kernel32"], base="0x400000", entry="entrypoint", kind="exe")
     objs = b.compile("dllload", [d / "dllload.c"], ["-D_WIN32_WINNT=0x0400", *COMPAT])
     b.link("dllload", objs, ["kexcrt", "user32", "kernel32"], base="0x400000", entry="entrypoint", kind="exe")
 
