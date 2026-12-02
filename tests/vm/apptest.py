@@ -13,6 +13,7 @@ usage: apptest.py [7zip] [vlc] [--keep] [--cpu=QEMU CPU model (default pentium2)
 Downloads (checked by SHA-256) go to /home/claude/apps.
 """
 import hashlib
+import os
 import struct
 import subprocess
 import sys
@@ -24,7 +25,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from guestvm import GuestVM  # noqa: E402
 
 APPS = Path("/home/claude/apps")
-BASE = "/home/claude/vm/kexex-installed.img"
+BASE = os.environ.get("APPTEST_BASE", "/home/claude/vm/kexex-installed.img")
 STILL_RUNNING = 0xFFFFFFFD
 APP = {
     "7zip": ("7z2606.exe", "https://github.com/ip7z/7zip/releases/download/26.06/7z2606.exe",
@@ -244,7 +245,8 @@ def test_vlc(a):
 
 def main():
     which = [x for x in sys.argv[1:] if not x.startswith("--")] or ["7zip", "vlc"]
-    files = {k: v for k, v in FRESH.items() if Path(k).exists()}
+    # APPTEST_NOFRESH=1: test exactly what setup installed in APPTEST_BASE
+    files = {} if os.environ.get("APPTEST_NOFRESH") else {k: v for k, v in FRESH.items() if Path(k).exists()}
     if "npp" in which:
         d = Path("/tmp/apptest-npp/NPP")   # copied in as C:\\NPP
         if not d.exists():
