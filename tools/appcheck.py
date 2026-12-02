@@ -3,8 +3,10 @@
 nor KernelExEx provides. The first step of getting a program running: the list says
 what KernelExEx's API libraries still lack for it.
 
-usage: appcheck.py DIR_OR_FILES...   (every .exe/.dll found; DLLs the application ships
-       itself count as present)
+usage: appcheck.py [--delay] DIR_OR_FILES...   (every .exe/.dll found; DLLs the application
+       ships itself count as present). Without --delay: the ordinary imports, which must all
+       resolve for a module to load; --delay: the delay-loaded ones, which only matter when
+       the program reaches code that uses them (often guarded by a Windows version check).
 Sources: net/tools/exports/win98se (98 SE's own export tables), docs/api.json (what
 KernelExEx adds or replaces), and the DLLs KernelExEx ships whole (kexrt, kexuni...).
 """
@@ -18,7 +20,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def pe_imports(path):
+def pe_imports(path, delay_only=None):
+    """{dll: {function}}; delay_only=True: only delay-loaded imports (loaded on first
+    use, so not needed to start), False: only the ordinary ones, None: both"""
     d = open(path, "rb").read()
     if d[:2] != b"MZ":
         return None
@@ -49,6 +53,8 @@ def pe_imports(path):
     out = defaultdict(set)
     for idx, ord_size in ((1, 4 if magic == 0x10B else 8), (13, None)):   # imports, delay imports
         rva, size = struct.unpack_from("<II", d, dd + idx * 8)
+        if delay_only is not None and (idx == 13) != delay_only:
+            continue
         if not rva:
             continue
         o = off(rva)
@@ -94,8 +100,9 @@ def known():
 
 
 def main():
+    delay = "--delay" in sys.argv
     files = []
-    for a in sys.argv[1:]:
+    for a in [x for x in sys.argv[1:] if not x.startswith("--")]:
         p = Path(a)
         files += [q for q in p.rglob("*") if q.suffix.lower() in (".exe", ".dll")] if p.is_dir() else [p]
     shipped = {f.name.upper() for f in files}
@@ -103,7 +110,7 @@ def main():
     missing = defaultdict(lambda: defaultdict(set))   # dll -> function -> users
     unknown_dlls = defaultdict(set)
     for f in files:
-        imp = pe_imports(f)
+        imp = pe_imports(f, delay_only=delay)
         if not imp:
             continue
         for dll, fns in imp.items():

@@ -19,6 +19,10 @@ Dell Latitude E6510). Branch `renaissance`, pushed as `main`.
 
 ## Rules
 
+- Missing Windows APIs: port them from Wine (LGPL) or ReactOS (GPL-2.0-or-later/LGPL)
+  by default, adapted to the 9x kernel, with credit; write our own only where neither
+  has it or theirs needs NT kernel services 98 lacks. tools/appcheck.py measures a
+  program's gap first (user's rule, 2026-12-01).
 - Every new driver makes the next one easier: shared code goes into the common layers
   (KEDCL `drivers/kedcl`, kexbsd, toolchain/wdm, infother, tests/bench) rather than into
   one driver; a new test feature goes into the shared test tools.

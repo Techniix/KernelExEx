@@ -200,6 +200,21 @@ Rules and procedures are in `CLAUDE.md`; this file is facts.
   it); not checked on English 98 SE. In the 256-colour bench display the DirectDraw
   window was black in screenshots although frames were presented. 2026-12-01.
 
+- Gap survey (appcheck, 2026-12-01; load-time imports, delay-loaded ones apart):
+  Notepad++ 7.9.2: 7 functions (SList x5, GetLogicalProcessorInformation,
+  GetNumaHighestNodeNumber) + dbghelp, normaliz. SDL2 2.32.10: 4 (AttachConsole,
+  CM_Get_Device_IDA/CM_Get_Parent/CM_Locate_DevNodeA). Python 3.4.4: ~8 for the core
+  (SList, HeapQueryInformation, NetGetDCName/NetUserGetInfo, GetVolumeNameForVolume-
+  MountPointW in Tcl); its MSI installer needs Windows Installer. Mypal 68.14: 42 + dbghelp
+  and d3d9 (Cred*, SList, NtWait/ReleaseKeyedEvent, NtQueryObject, CoGetContextToken,
+  InitSecurityInterfaceW, GetModuleInformation...); only 2 more delay-loaded. Supermium
+  132 (Chromium): 38 at load time, but most are NT native calls (LdrLoadDll,
+  NtMapViewOfSection, NtQueryInformationProcess...) made by its own XP layer (progwrp,
+  p_*.dll), which patches imports through NT internals 98's ntdll stub lacks; plus 54
+  delay-loaded and Chromium's multi-process design. Export lists added: ntdll, hid,
+  setupapi, wintrust, dhcpcsvc, sensapi, wldap32 (all present on 98 SE; dbghelp and
+  normaliz are not).
+
 ## Toolchain facts
 
 - Our VxDs: mingw + toolchain/vxd/le_link.py (LE) + check_vxd.py. WDM drivers:
