@@ -176,6 +176,14 @@ Rules and procedures are in `CLAUDE.md`; this file is facts.
   KS GUIDs as data (toolchain/wdm/ksguids.c; mmreg.h and ksmedia.h both define three of
   them). Our source is newer than upstream's release: it adds IoInvalidateDeviceState and
   PcRequestNewPowerState imports (both in 98's export lists).
+- libusb-win32's driver imports _strlwr and _vsnprintf from NTOSKRNL; neither is on our
+  98 SE export list (upstream found the names in ntkern.vxd and the 98 DDK's WDM.LIB).
+  Our build links them instead (toolchain/wdm/drvcrt.c, net/rt/vsnfmt.h, which
+  net/rt/nocrt.c shares; host test net/tests/host/test_nocrt.c), so it loads either way.
+  Its __GNUC__ branch wants the old MinGW <ddk/...> layout: toolchain/wdm/include/gnuddk.
+- New Hardware wizards for a hot-plugged device can wait at their first page:
+  GuestVM.answer_wizards() presses Enter while a wizard window is up (kexguest W; the
+  Korean image's titles say 마법사, so the agent decodes cp949).
 - Building uvcm2 with MinGW: strmini.h's StreamClass{Device,Stream}Notification must be
   variadic __cdecl (toolchain/wdm/include/strmini.h), ksmedia.h needs TCHAR; 98's
   stream.sys does export both notifications (net/tools/exports/win98se-wdm/stream.sys.txt

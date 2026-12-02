@@ -57,6 +57,12 @@ def msvc_runtime():
     return [ROOT / "toolchain" / "wdm" / "msvc_rt.c", ROOT / "net" / "rt" / "w9xrt_div.c"]
 
 
+def drv_crt():
+    """C library functions 98 SE's NTKERN lacks (_vsnprintf, _strlwr), for drivers that
+    import them from NTOSKRNL (built without MSVC_COMPAT)"""
+    return [ROOT / "toolchain" / "wdm" / "drvcrt.c"]
+
+
 def compile(sources, out: Path, sdk: Path, extra=()):
     objs = []
     for c in sources:
@@ -94,6 +100,8 @@ def make_import_libs(objs, out: Path, local_exports=(), extra_tables=None):
     defined = set(re.findall(r" [TDBRC] (\S+)", run(["llvm-nm", "--defined-only", *objs])))
     plain_refs = {n for n in re.findall(r"^\s+U (\S+)", nm, re.M)
                   if not n.startswith("__imp_") and n not in defined}
+    # an import the driver supplies itself (toolchain/wdm/drvcrt.c defines __imp_ pointers)
+    wanted = {n for n in wanted if "__imp_" + n not in defined}
     wanted = sorted(wanted | plain_refs)
     t = tables(extra_tables)
     per = {}

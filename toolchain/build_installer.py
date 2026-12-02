@@ -220,7 +220,7 @@ LAYOUT = {
     "drivers/usbwdm/ax88772/ax772f98.inf": "usbwdm:ax88772/AX772F98.INF",
     "drivers/usbwdm/libusb0/LIBUSB0.DLL": "usbwdm:libusb0/LIBUSB0.DLL",
     "drivers/usbwdm/libusb0/libusb0.inf": "usbwdm:libusb0/LIBUSB0.INF",
-    "drivers/usbwdm/libusb0/LIBUSB0.SYS": "usbwdm:libusb0/LIBUSB0.SYS",
+    "drivers/usbwdm/libusb0/LIBUSB0.SYS": "usbwdmsrc:libusb0.sys",
     "drivers/usbwdm/libusb0/README.TXT": "usbwdm:libusb0/README.TXT",
     "drivers/usbwdm/rtl815x/rtl81598.inf": "usbwdm:rtl815x/RTL81598.INF",
     "drivers/usbwdm/rtl815x/RTL815X.SYS": "usbwdm:rtl815x/RTL815X.SYS",

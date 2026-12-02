@@ -1,4 +1,6 @@
-/* host test of net/rt/nocrt.c's _vsnprintf against the C library's vsnprintf */
+/* host test of net/rt/vsnfmt.h (nocrt.c's and the WDM drivers' _vsnprintf) against the C
+ * library's vsnprintf. Build: a file with stddef.h, stdarg.h, #define _vsnprintf
+ * kx_vsnprintf and #include "vsnfmt.h" (-I net/rt), linked with this one. */
 #include <stdio.h>
 #include <string.h>
 #include <stdarg.h>

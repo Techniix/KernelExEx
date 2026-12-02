@@ -127,6 +127,7 @@ class GuestVM:
             try:
                 if self.agent is None:
                     self.agent = Agent(sock=self.kxg, timeout=30)
+                    self.agent.codepage = "cp949"   # the test image is Korean Windows 98 SE
                 print("guest:", self.agent.ping(wait=10))
                 return self.agent
             except (TimeoutError, OSError, ConnectionError):
@@ -149,6 +150,19 @@ class GuestVM:
         Windows is up; bus: e.g. "ehci.0" (default: the machine's first USB bus)"""
         self.vm.cmd(f"chardev-add socket,id={name},host=127.0.0.1,port={port}")
         self.vm.cmd(f"device_add usb-redir,chardev={name},id={name}d" + (f",bus={bus}" if bus else ""))
+
+    def answer_wizards(self, seconds=150, quiet=25):
+        """New Hardware wizards that come up while Windows runs (a hot-plugged device):
+        press Enter (Next ... Finish) while one is on screen; returns once none has been
+        seen for 'quiet' seconds, or after 'seconds'. Wizard titles: "Wizard" in English
+        Windows, "마법사" in the Korean test image."""
+        t0 = last = time.time()
+        while time.time() - t0 < seconds and time.time() - last < quiet:
+            w = self.agent.windows()
+            if "Wizard" in w or "마법사" in w:
+                last = time.time()
+                self.vm.key("ret", 0.5)
+            time.sleep(3)
 
     def restart(self):
         """restart Windows through the agent and wait for it to answer again"""

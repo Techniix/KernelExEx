@@ -14,10 +14,13 @@ wizard binds it, KEXINFO checks the device has no problem code, and a test progr
   uac2  uacemu.py UAC 2.0 sound card (profile hs24: high speed, async playback with
         feedback; on ICH9 EHCI and kexehci, which splits the composite device)  uac2wdm.sys  Sound Recorder plays TADA.WAV; the emulator's received
         PCM must not be silence
+  libusb  uacemu.py's device as 16C0:05DC  libusb0.sys  TESTLIBU.EXE lists it
+  mtp   mtpemu.py camera (FFFF:0062)  usbmtp.sys  MTPTEST storage: a PTP session
+  floppy  ufiemu.py UFI floppy over CBI (FFFF:0020)  kexumass.sys  a file read back
   midi  midiemu.py MIDI interface (FFFF:0003, echoes every cable)  usbmidi.sys
         midiloop.exe: note on/off and a controller out through winmm, back in
 
-usage: redirtest.py uvc|uac2|midi [driver.sys]   GPLv2."""
+usage: redirtest.py uvc|uac2|libusb|mtp|floppy|midi [driver.sys]   GPLv2."""
 import subprocess
 import sys
 import time
@@ -35,6 +38,17 @@ CORE = Path("/home/claude/build/core")
 UMCODEC = Path("/tmp/umhost/umcodec.so")   # midiemu's C codec (usbmidi/umpkt.c) built for the host
 
 
+MTPTEST = Path("/tmp/umhost/mtptest.exe")   # usb-wdm-free's MTPTEST.EXE (test client), built here
+
+
+def mtptest():
+    """usbmtp's test client, built with mingw-w64 for the guest (not shipped)"""
+    MTPTEST.parent.mkdir(exist_ok=True)
+    subprocess.run(["i686-w64-mingw32-gcc", "-O1", "-mwindows", "-o", str(MTPTEST),
+                    str(WDM / "image/usbmtp/test/mtptest.c"), "-luser32"], check=True)
+    return MTPTEST
+
+
 def umcodec():
     UMCODEC.parent.mkdir(exist_ok=True)
     subprocess.run(["gcc", "-O2", "-shared", "-fPIC", "-o", str(UMCODEC), str(WDM / "audio/usbmidi/umpkt.c")], check=True)
@@ -49,8 +63,27 @@ CASES = {
     # kexehci's per-function PDOs do, so this one is high speed on ICH9 EHCI + kexehci
     "uac2": dict(emu=[WDM / "audio/uac2/uacemu.py", "--profile", "hs24", "--pcm", "/tmp/redir-uac2.pcm"],
                  drivers=[BUILT / "uac2wdm.sys", WDM.parent / "free/audio/uac2/w98se-me/uac2wdm.inf"], ehci=True,
-                 devid="VID_FFFF&PID_0201", sysname="uac2wdm",
+                 devid="VID_FFFF&PID_0201", sysname="uac2wdm", restart=True,
                  run="C:\\WINDOWS\\SNDREC32.EXE /play /close C:\\WINDOWS\\MEDIA\\TADA.WAV"),
+    # libusb-win32's driver on a device it is told to own (its INF lists VID/PID only):
+    # uacemu's full-speed device presented as a USBasp (16C0:05DC); TESTLIBU.EXE (theirs,
+    # LGPL) lists it with its descriptors through LIBUSB0.DLL -> LIBUSB0.SYS
+    "libusb": dict(emu=[WDM / "audio/uac2/uacemu.py", "--profile", "fs", "--vid", "16c0", "--pid", "05dc"],
+                   drivers=[BUILT / "libusb0.sys", WDM.parent / "free/generic/libusb0/w98se-me/LIBUSB0.INF",
+                            WDM.parent / "free/generic/libusb0/w98se-me/LIBUSB0.DLL"],
+                   devid="VID_16C0&PID_05DC", sysname="libusb0",
+                   prog=WDM.parent / "free/generic/libusb0/w98se-me/TESTLIBU.EXE", capture=True),
+    # MTP/PTP: mtpemu's SIMULATED camera (one 06/01/01 interface, FFFF:0062); MTPTEST's
+    # read-only "storage" walk (OpenSession ... CloseSession) through USBMTP.SYS
+    "mtp": dict(emu=[WDM / "image/usbmtp/mtpemu.py", "--profile", "camera", "--speed", "full"],
+                drivers=[BUILT / "usbmtp.sys", WDM / "image/usbmtp/USBMTP.INF"],
+                devid="VID_FFFF&PID_0062", sysname="usbmtp", prog=MTPTEST, prep=mtptest,
+                run="C:\\MTPTEST.EXE storage 0 C:\\MTP.TXT", out="C:\\MTP.TXT"),
+    # a USB floppy drive (UFI over CBI, unlisted FFFF:0020) on kexumass's CBI transport:
+    # the drive gets a letter and PATTERN.BIN (200 KiB) reads back with the CRC-32 CRC.TXT gives
+    "floppy": dict(emu=[WDM / "storage/usbflop/ufiemu.py"],
+                   drivers=["/home/claude/build/kexusb/kexumass.sys", ROOT / "drivers/usb/storage/kexumass.inf"],
+                   devid="VID_FFFF&PID_0020", sysname="kexumass", run="command /c ver"),
     "midi": dict(emu=[WDM / "audio/usbmidi/midiemu.py", "--profile", "lone"], emu_extra=umcodec,
                  drivers=[BUILT / "usbmidi.sys", WDM.parent / "free/audio/usbmidi/w98se/usbmidi.inf"],
                  devid="VID_FFFF&PID_0003", sysname="usbmidi", prog=CORE / "midiloop.exe", out="C:\\MIDI.TXT"),
@@ -73,6 +106,23 @@ def frame_ok(a):
           im.size[0] >= 160 and im.size[1] >= 120 and len(cols) >= 6)
 
 
+def floppy_ok(a):
+    """floppy: find the drive letter the floppy got, read PATTERN.BIN, compare CRC-32s"""
+    import zlib
+    for d in "DEFGHIJKLMNOP":
+        try:
+            crc = a.get(f"{d}:\\CRC.TXT").decode("latin-1")
+        except Exception:
+            continue
+        pat = a.get(f"{d}:\\PATTERN.BIN")
+        want = [l for l in crc.splitlines() if "PATTERN" in l.upper()]
+        got = f"{zlib.crc32(pat):08X}"
+        check(f"the floppy is {d}:, PATTERN.BIN reads back ({len(pat)} bytes, CRC {got})",
+              len(pat) == 200 * 1024 and want and got.lower() in want[0].lower(), crc)
+        return
+    check("the floppy has a drive letter with CRC.TXT", False)
+
+
 def pcm_ok():
     """uac2: what reached the device is TADA.WAV, not silence"""
     import array
@@ -91,10 +141,12 @@ def main():
     log.unlink(missing_ok=True)
     port = 44414
     emu = None
+    if "prep" in c:
+        c["prep"]()
     prog = c.get("run") or "C:\\" + c["prog"].name.upper()
     files = {str(CORE / "kexinfo.exe"): "C:\\KEXINFO.EXE"}
     if "prog" in c:
-        files[str(c["prog"])] = prog
+        files[str(c["prog"])] = "C:\\" + c["prog"].name.upper()
     Path("/tmp/redir-uac2.pcm").unlink(missing_ok=True)
     drivers, extra, bus = [str(d) for d in c["drivers"]], ["-usb"], None
     if c.get("ehci"):
@@ -109,8 +161,11 @@ def main():
                                    stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
             emu.stdout.readline()   # "... listening on 127.0.0.1:port"
             g.plug_usbredir(port, "dev0", bus)
-            time.sleep(120)   # the New Hardware wizard binds the driver from the INF already in place
+            time.sleep(30)
+            g.answer_wizards()   # the New Hardware wizard binds the driver from the INF already in place
             g.screenshot(f"/tmp/redir-{which}-wizard.png")
+            if c.get("restart"):   # a new sound device becomes Windows' playback device at the next start
+                g.restart()
             a = g.agent
             a.run("command /c del C:\\KEXINFO.TXT", timeout_ms=30000)
             a.run("C:\\KEXINFO.EXE /q", timeout_ms=300000)
@@ -121,12 +176,20 @@ def main():
             check(f"the device is found ({c['devid']})", i >= 0, rep[-3000:])
             check(f"{c['sysname']}.sys drives it, no problem code",
                   c["sysname"] in dev.lower() and "PROBLEM" not in dev, dev)
-            code, _ = a.run(prog, timeout_ms=180000)
-            txt = a.get(c["out"]).decode("latin-1") if "out" in c else ""
+            code, outp = a.run(prog, capture=bool(c.get("capture")), timeout_ms=180000)
+            txt = a.get(c["out"]).decode("latin-1") if "out" in c else (outp.decode("latin-1") if isinstance(outp, bytes) else str(outp))
             print(txt)
-            check(f"{prog} exits 0", code == 0, txt)
+            check(f"{prog} exits 0", code == 0, f"exit code {code:#x}\n{txt}")
             if which == "uvc" and code == 0:
                 frame_ok(a)
+            if which == "floppy":
+                floppy_ok(a)
+            if which == "mtp":
+                check("a PTP session through usbmtp (OpenSession, GetDeviceInfo, GetStorageIDs, CloseSession: 2001)",
+                      all(f"{op}: response 2001" in txt for op in ("OpenSession", "GetDeviceInfo", "GetStorageIDs",
+                                                                     "CloseSession")), txt)
+            if which == "libusb":
+                check("TESTLIBU reads the device's strings through libusb0", "UAC2 fs - SIMULATED" in txt, txt)
     finally:
         if emu:
             emu.kill()

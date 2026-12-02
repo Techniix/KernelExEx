@@ -49,8 +49,19 @@ DRIVERS = {
     "uac2wdm": ("audio/uac2", "../common/uacwdm.cpp ../common/uacdesc ../common/uacrate ../common/uacusb "
                 "../common/uactopo ../common/uacplan ../common/uacvol ../common/uaclevel ../common/uacctl "
                 "../common/uaccap", ["-DDEVL=1"], "audio/uac2/w98se-me/uac2wdm.sys"),
+    # libusb-win32's driver (LGPL), as usb-wdm-free builds it for 98 SE
+    "libusb0": ("generic/libusb0", " ".join("src/driver/" + m for m in (
+        "abort_endpoint claim_interface clear_feature dispatch driver_registry get_configuration get_descriptor "
+        "get_interface get_status ioctl libusb_driver pnp power release_interface reset_device reset_endpoint "
+        "set_configuration set_descriptor set_feature set_interface transfer vendor_request driver_debug").split()),
+                ["-I", str(wdm.ROOT / "toolchain/wdm/include/gnuddk"), "-DDEVL=1", "-DVERSION_MAJOR=0", "-DVERSION_MINOR=1", "-DVERSION_MICRO=13", "-DVERSION_NANO=1"],
+                "generic/libusb0/w98se-me/LIBUSB0.SYS"),
+    "usbmtp": ("image/usbmtp", "sys/usbmtp sys/slot sys/cfgwalk", ["-DDEVL=1"], None),
     "usbmidi": ("audio/usbmidi", "usbmidi.cpp umusb umpkt msdesc", ["-DDEVL=1"], "audio/usbmidi/w98se/usbmidi.sys"),
 }
+
+# drivers whose upstream build imports C library functions 98 SE's NTKERN lacks
+DRV_CRT = {"libusb0"}
 
 CXX = ["-fno-exceptions", "-fno-rtti", "-fno-threadsafe-statics", "-fno-use-cxa-atexit"]
 
@@ -93,10 +104,15 @@ def main():
         objs = wdm.compile([c for c in srcs if c.suffix == ".c"], dout, sdk, flags)
         objs += wdm.compile([c for c in srcs if c.suffix == ".cpp"], dout, sdk, flags + CXX)
         objs += wdm.compile(wdm.msvc_runtime(), dout, sdk)
+        if name in DRV_CRT:
+            objs += wdm.compile(wdm.drv_crt(), dout, sdk)
         if any(c.suffix == ".cpp" for c in srcs):   # PortCls miniports: the KS GUIDs as data
             objs += wdm.compile([wdm.ROOT / "toolchain/wdm/ksguids.c"], dout, sdk)
         sysf = wdm.link(name, objs, dout)
         (out / f"{name}.sys").write_bytes(sysf.read_bytes())
+        if not rel:   # not released yet
+            print(f"{out / name}.sys: {(out / f'{name}.sys').stat().st_size} bytes (no release to compare)")
+            continue
         ours, theirs = imports(out / f"{name}.sys"), imports(src / "free" / rel)
         note = "imports as released" if ours == theirs else \
             f"imports differ: only ours {sorted(ours - theirs)}, only theirs {sorted(theirs - ours)}"
