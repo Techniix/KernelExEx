@@ -7,6 +7,7 @@ Each build links to the `main` commit it was built from. The newest build is at 
 
 | Build | Zip | Source | What's new |
 |---|---|---|---|
+| 46 | [KernelExEx-1.0.0-testbuild46.zip](KernelExEx-1.0.0-testbuild46.zip) | [b1b1df6](https://github.com/Techniix/KernelExEx/commit/b1b1df6d2194cfb59b6fcee2d299a50afbf38fb0) | Fix: blue screen when an EXE imports KernelExEx's newer functions (kexrt/kextls no longer use msvcrt); Notepad++ 7.9.2 runs; API-set forwarders for VC++2015+ programs; dbghelp/normaliz; KernelEx forwarded exports |
 | 45 | [KernelExEx-1.0.0-testbuild45.zip](KernelExEx-1.0.0-testbuild45.zip) | [b190303](https://github.com/Techniix/KernelExEx/commit/b190303e1cb21c4ec7f38d376286536f068774a1) | KEXRES: native panel resolution for Intel graphics (video BIOS mode patch, setup option); hardware report shows the VBIOS mode table |
 | 44 | [KernelExEx-1.0.0-testbuild44.zip](KernelExEx-1.0.0-testbuild44.zip) | [7b91732](https://github.com/Techniix/KernelExEx/commit/7b91732324eeb56818a28025298b54eb1aeba523) | Wi-Fi: Atheros comes up when the wireless switch is turned on after start; 7-Zip 26.06 and VLC 3.0.24 run (new APIs in kexrt/kexbases, 7-Zip in XP mode); kexguest window reader |
 | 43 | [KernelExEx-testbuild43.zip](KernelExEx-testbuild43.zip) | [a427e7f](https://github.com/Techniix/KernelExEx/commit/a427e7ff979a64108e9b33d75b6a2a41cfdbc947) | Velocity9x accelerated Intel graphics option (E6510); Turbo Boost + CPU temperature; VM integration (kexguest) |
