@@ -83,7 +83,7 @@ CASES = {
     # the drive gets a letter and PATTERN.BIN (200 KiB) reads back with the CRC-32 CRC.TXT gives
     "floppy": dict(emu=[WDM / "storage/usbflop/ufiemu.py"],
                    drivers=["/home/claude/build/kexusb/kexumass.sys", ROOT / "drivers/usb/storage/kexumass.inf"],
-                   devid="VID_FFFF&PID_0020", sysname="kexumass", run="command /c ver"),
+                   devid="VID_FFFF&PID_0020", sysname="kexumass"),
     "midi": dict(emu=[WDM / "audio/usbmidi/midiemu.py", "--profile", "lone"], emu_extra=umcodec,
                  drivers=[BUILT / "usbmidi.sys", WDM.parent / "free/audio/usbmidi/w98se/usbmidi.inf"],
                  devid="VID_FFFF&PID_0003", sysname="usbmidi", prog=CORE / "midiloop.exe", out="C:\\MIDI.TXT"),
@@ -143,7 +143,7 @@ def main():
     emu = None
     if "prep" in c:
         c["prep"]()
-    prog = c.get("run") or "C:\\" + c["prog"].name.upper()
+    prog = c.get("run") or ("C:\\" + c["prog"].name.upper() if "prog" in c else None)
     files = {str(CORE / "kexinfo.exe"): "C:\\KEXINFO.EXE"}
     if "prog" in c:
         files[str(c["prog"])] = "C:\\" + c["prog"].name.upper()
@@ -176,10 +176,12 @@ def main():
             check(f"the device is found ({c['devid']})", i >= 0, rep[-3000:])
             check(f"{c['sysname']}.sys drives it, no problem code",
                   c["sysname"] in dev.lower() and "PROBLEM" not in dev, dev)
-            code, outp = a.run(prog, capture=bool(c.get("capture")), timeout_ms=180000)
-            txt = a.get(c["out"]).decode("latin-1") if "out" in c else (outp.decode("latin-1") if isinstance(outp, bytes) else str(outp))
-            print(txt)
-            check(f"{prog} exits 0", code == 0, f"exit code {code:#x}\n{txt}")
+            code, txt = 0, ""
+            if prog:
+                code, outp = a.run(prog, capture=bool(c.get("capture")), timeout_ms=180000)
+                txt = a.get(c["out"]).decode("latin-1") if "out" in c else outp.decode("latin-1")
+                print(txt)
+                check(f"{prog} exits 0", code == 0, f"exit code {code:#x}\n{txt}")
             if which == "uvc" and code == 0:
                 frame_ok(a)
             if which == "floppy":

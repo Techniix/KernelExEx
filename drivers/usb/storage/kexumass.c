@@ -1,6 +1,7 @@
 /*
  *  KernelExEx - kexumass.sys: USB flash drives, disks and card readers on
- *  Windows 98 SE / ME (USB mass storage, Bulk-Only Transport).
+ *  Windows 98 SE / ME (USB mass storage: Bulk-Only Transport, and
+ *  Control/Bulk/Interrupt for USB floppy drives).
  *  Copyright (C) 2026, KernelExEx contributors. GPLv2.
  *
  *  Windows 98 SE has the upper half already: NTMAP (ntmap.sys,
@@ -24,7 +25,14 @@
  *    storage, or QEMU's SeaBIOS) appears twice: once in MS-DOS
  *    compatibility mode. Plug such disks in after Windows started.
  *
- *  Reference: USB Mass Storage Class Bulk-Only Transport 1.0; SPC/SBC/MMC.
+ *  USB floppy drives (UFI command set) use CBI (protocol 00) or CB (01): the
+ *  command goes as Accept Device-Specific Command on endpoint 0, the data on
+ *  the bulk pipes, and (CBI) a two-byte UFI status (ASC, ASCQ) on the
+ *  interrupt pipe. UFI has only 10/12-byte commands: READ(6), WRITE(6) and
+ *  MODE SENSE(6) from the disk layer are sent as their 10-byte forms.
+ *
+ *  Reference: USB Mass Storage Class Bulk-Only Transport 1.0; CBI Transport
+ *  1.1; UFI Command Specification 1.0; SPC/SBC/MMC.
  *  Only kernel functions Windows 98 SE provides.
  */
 #include <ntddk.h>
@@ -140,7 +148,7 @@ typedef struct FDO
 	int kind;
 	PDEVICE_OBJECT self, pdo, lower;
 	int index;
-	USBD_PIPE_HANDLE in, out;
+	USBD_PIPE_HANDLE in, out, intr;   /* intr: CBI's status pipe */
 	USHORT in_max, out_max;
 	UCHAR ifno, subclass, protocol;
 	int nlun;
@@ -370,6 +378,172 @@ static int bot(FDO *f, int lun, const UCHAR *cdb, int cdblen, PUCHAR data, ULONG
 	return csw[12] == 0 ? BOT_OK : BOT_FAILED;
 }
 
+/* ---- one CBI / CB command (USB floppy drives) ------------------------------------- */
+static NTSTATUS intr_read(FDO *f, PUCHAR buf, ULONG len, ULONG *got, USBD_STATUS *us)
+{
+	struct _URB_BULK_OR_INTERRUPT_TRANSFER u;
+	NTSTATUS st;
+	PUCHAR b = f->bounce ? f->bounce : buf;
+	memset(&u, 0, sizeof(u));
+	u.Hdr.Length = sizeof(u);
+	u.Hdr.Function = URB_FUNCTION_BULK_OR_INTERRUPT_TRANSFER;
+	u.PipeHandle = f->intr;
+	u.TransferFlags = USBD_TRANSFER_DIRECTION_IN | USBD_SHORT_TRANSFER_OK;
+	u.TransferBuffer = b;
+	u.TransferBufferLength = len;
+	st = urb_call(f, (PURB) &u, 20000);
+	*got = u.TransferBufferLength;
+	*us = u.Hdr.Status;
+	if (b != buf)
+		memcpy(buf, b, *got <= len ? *got : len);
+	return st;
+}
+
+static void cbi_reset(FDO *f)
+{
+	/* Command Block Reset: SEND DIAGNOSTIC with these bytes (CBI 1.1, 2.2) */
+	static const UCHAR rst[12] = {0x1d, 0x04, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff};
+	UCHAR c[12];
+	logf("kexumass: command block reset\n");
+	memcpy(c, rst, 12);
+	class_req(f, 0, 0x00, 0, c, 12, NULL);
+	reset_pipe(f, f->in);
+	reset_pipe(f, f->out);
+}
+
+static int cbi(FDO *f, const UCHAR *cdb, int cdblen, PUCHAR data, ULONG len, int in, ULONG *residue)
+{
+	UCHAR c[12], status[2];
+	ULONG got = 0, done = 0;
+	USBD_STATUS us = 0;
+	NTSTATUS st;
+	memset(c, 0, sizeof(c));
+	memcpy(c, cdb, cdblen > 12 ? 12 : cdblen);   /* UFI commands are 12 bytes */
+	/* command: Accept Device-Specific Command; a stall means the command failed */
+	st = class_req(f, 0, 0x00, 0, c, 12, NULL);
+	if (!NT_SUCCESS(st))
+	{
+		if (f->gone || st == STATUS_DEVICE_NOT_CONNECTED)
+			return BOT_GONE;
+		if (residue)
+			*residue = len;
+		return BOT_FAILED;
+	}
+	while (done < len)
+	{
+		ULONG n = len - done > CHUNK ? CHUNK : len - done;
+		got = 0;
+		st = bulk(f, in, data + done, n, &got, 20000, &us);
+		if (!NT_SUCCESS(st))
+		{
+			if (f->gone || st == STATUS_DEVICE_NOT_CONNECTED)
+				return BOT_GONE;
+			reset_pipe(f, in ? f->in : f->out);
+			if (us == USBD_STATUS_STALL_PID || us == USBD_STATUS_ENDPOINT_HALTED)
+			{
+				if (residue)
+					*residue = len - done;
+				/* CBI still sends its status: read it so the next command starts clean */
+				if (f->intr)
+					intr_read(f, status, 2, &got, &us);
+				return BOT_FAILED;
+			}
+			cbi_reset(f);
+			return BOT_ERROR;
+		}
+		done += got;
+		if (got < n)
+			break;
+	}
+	if (residue)
+		*residue = len - done;
+	if (!f->intr)   /* CB: no status stage; no stall was success */
+		return BOT_OK;
+	got = 0;
+	st = intr_read(f, status, 2, &got, &us);
+	if (!NT_SUCCESS(st))
+	{
+		if (f->gone || st == STATUS_DEVICE_NOT_CONNECTED)
+			return BOT_GONE;
+		reset_pipe(f, f->intr);
+		return BOT_FAILED;
+	}
+	if (got < 2)
+		return BOT_FAILED;
+	/* UFI: the interrupt data is ASC and ASCQ; both 0: passed */
+	if (f->subclass == 4)
+		return status[0] || status[1] ? BOT_FAILED : BOT_OK;
+	/* other command sets: bType 0, bValue's low two bits are the status */
+	return (status[1] & 3) == 0 ? BOT_OK : BOT_FAILED;
+}
+
+/* UFI (and the ATAPI-like sets) have no 6-byte READ, WRITE or MODE SENSE: send the
+ * 10-byte form; a MODE SENSE(10) answer is turned back into MODE SENSE(6)'s layout */
+static int xfer(FDO *f, int lun, const UCHAR *cdb, int cdblen, PUCHAR data, ULONG len, int in, ULONG *residue)
+{
+	UCHAR c[16];
+	int r;
+	if (f->protocol == 0x50)
+		return bot(f, lun, cdb, cdblen, data, len, in, residue);
+	memset(c, 0, sizeof(c));
+	memcpy(c, cdb, cdblen > 16 ? 16 : cdblen);
+	if (cdb[0] == 0x08 || cdb[0] == 0x0a)   /* READ(6) / WRITE(6) */
+	{
+		ULONG lba = ((ULONG) (cdb[1] & 0x1f) << 16) | ((ULONG) cdb[2] << 8) | cdb[3];
+		ULONG n = cdb[4] ? cdb[4] : 256;
+		memset(c, 0, sizeof(c));
+		c[0] = (UCHAR) (cdb[0] == 0x08 ? 0x28 : 0x2a);
+		c[1] = (UCHAR) (cdb[1] & 0xe0);
+		c[2] = (UCHAR) (lba >> 24);
+		c[3] = (UCHAR) (lba >> 16);
+		c[4] = (UCHAR) (lba >> 8);
+		c[5] = (UCHAR) lba;
+		c[7] = (UCHAR) (n >> 8);
+		c[8] = (UCHAR) n;
+		return cbi(f, c, 12, data, len, in, residue);
+	}
+	if (cdb[0] == 0x1a && in)   /* MODE SENSE(6) */
+	{
+		UCHAR m[256];
+		ULONG want = len + 4 > sizeof(m) ? sizeof(m) : len + 4, res = 0, n, body;
+		memset(c, 0, sizeof(c));
+		c[0] = 0x5a;
+		c[1] = (UCHAR) (cdb[1] & 0xe8);
+		c[2] = cdb[2];
+		c[7] = (UCHAR) (want >> 8);
+		c[8] = (UCHAR) want;
+		memset(m, 0, sizeof(m));
+		r = cbi(f, c, 12, m, want, 1, &res);
+		if (r != BOT_OK)
+		{
+			if (residue)
+				*residue = len;
+			return r;
+		}
+		n = want - res;
+		if (n < 8)
+		{
+			if (residue)
+				*residue = len;
+			return BOT_FAILED;
+		}
+		/* header (10): length 2, medium type, device-specific, 2 reserved, block
+		 * descriptor length 2; header (6): length, medium type, device-specific, bdl */
+		body = n - 8;
+		if (body + 4 > len)
+			body = len >= 4 ? len - 4 : 0;
+		data[0] = (UCHAR) (body + 3 > 255 ? 255 : body + 3);
+		data[1] = m[2];
+		data[2] = m[3];
+		data[3] = m[7];
+		memcpy(data + 4, m + 8, body);
+		if (residue)
+			*residue = len - (body + 4 < len ? body + 4 : len);
+		return BOT_OK;
+	}
+	return cbi(f, c, cdblen, data, len, in, residue);
+}
+
 /* ---- SRBs ---------------------------------------------------------------------------- */
 static PUCHAR srb_buffer(PIRP irp, PSCSI_REQUEST_BLOCK srb)
 {
@@ -405,7 +579,7 @@ static void run_srb(FDO *f, PDOEXT *p, PIRP irp)
 		IoCompleteRequest(irp, IO_NO_INCREMENT);
 		return;
 	}
-	r = bot(f, p->lun, cdb, srb->CdbLength, buf, srb->DataTransferLength, in, &residue);
+	r = xfer(f, p->lun, cdb, srb->CdbLength, buf, srb->DataTransferLength, in, &residue);
 	srb->ScsiStatus = SCSISTAT_GOOD;
 	switch (r)
 	{
@@ -433,7 +607,7 @@ static void run_srb(FDO *f, PDOEXT *p, PIRP irp)
 			rs[0] = SCSIOP_REQUEST_SENSE;
 			rs[1] = (UCHAR) (f->subclass != 6 ? p->lun << 5 : 0);
 			rs[4] = 18;
-			if (bot(f, p->lun, rs, f->subclass == 6 ? 6 : 12, sense, 18, 1, &sres) == BOT_OK)
+			if (xfer(f, p->lun, rs, f->subclass == 6 ? 6 : 12, sense, 18, 1, &sres) == BOT_OK)
 			{
 				ULONG n = 18 - sres;
 				if (n > srb->SenseInfoBufferLength)
@@ -836,16 +1010,18 @@ static NTSTATUS configure(FDO *f)
 	for (off = 0; off + 2 <= got && cfg[off] >= 2; off += cfg[off])
 	{
 		PUSB_INTERFACE_DESCRIPTOR d = (PUSB_INTERFACE_DESCRIPTOR) (cfg + off);
+		/* Bulk-Only first; else CBI (00) or CB (01), the USB floppy drives' transports */
 		if (d->bDescriptorType == USB_INTERFACE_DESCRIPTOR_TYPE && d->bInterfaceClass == 8 && d->bAlternateSetting == 0 &&
-		    d->bInterfaceProtocol == 0x50)
+		    (d->bInterfaceProtocol == 0x50 || ((d->bInterfaceProtocol == 0 || d->bInterfaceProtocol == 1) && !id)))
 		{
 			id = d;
-			break;
+			if (d->bInterfaceProtocol == 0x50)
+				break;
 		}
 	}
 	if (!id)
 	{
-		logf("kexumass: no Bulk-Only mass storage interface\n");
+		logf("kexumass: no Bulk-Only, CBI or CB mass storage interface\n");
 		ExFreePool(cfg);
 		return STATUS_NOT_SUPPORTED;
 	}
@@ -910,30 +1086,38 @@ static NTSTATUS configure(FDO *f)
 	{
 		ULONG k;
 		if (ii->InterfaceNumber == f->ifno)
+		{
 			for (k = 0; k < ii->NumberOfPipes; k++)
-				if (ii->Pipes[k].PipeType == UsbdPipeTypeBulk)
+			{
+				PUSBD_PIPE_INFORMATION pi = &ii->Pipes[k];
+				if (pi->PipeType == UsbdPipeTypeInterrupt && (pi->EndpointAddress & 0x80) && f->protocol == 0)
 				{
-					if (ii->Pipes[k].EndpointAddress & 0x80)
+					if (!f->intr)
+						f->intr = pi->PipeHandle;
+				}
+				else if (pi->PipeType == UsbdPipeTypeBulk && (pi->EndpointAddress & 0x80))
+				{
+					if (!f->in)
 					{
-						if (!f->in)
-						{
-							f->in = ii->Pipes[k].PipeHandle;
-							f->in_max = ii->Pipes[k].MaximumPacketSize;
-						}
-					}
-					else if (!f->out)
-					{
-						f->out = ii->Pipes[k].PipeHandle;
-						f->out_max = ii->Pipes[k].MaximumPacketSize;
+						f->in = pi->PipeHandle;
+						f->in_max = pi->MaximumPacketSize;
 					}
 				}
+				else if (pi->PipeType == UsbdPipeTypeBulk && !f->out)
+				{
+					f->out = pi->PipeHandle;
+					f->out_max = pi->MaximumPacketSize;
+				}
+			}
+		}
 		ii = (PUSBD_INTERFACE_INFORMATION) ((PUCHAR) ii + ii->Length);
 	}
 	ExFreePool(sel);
 	ExFreePool(cfg);
-	if (!f->in || !f->out)
+	if (!f->in || !f->out || (f->protocol == 0 && !f->intr))
 		return STATUS_NOT_SUPPORTED;
-	logf("kexumass: interface %u, subclass %x, bulk packets %u/%u\n", f->ifno, f->subclass, f->in_max, f->out_max);
+	logf("kexumass: interface %u, subclass %x, protocol %x, bulk packets %u/%u\n", f->ifno, f->subclass, f->protocol,
+	     f->in_max, f->out_max);
 	return STATUS_SUCCESS;
 }
 
@@ -950,7 +1134,9 @@ static void scan_luns(FDO *f)
 	UCHAR maxlun = 0, inq[36];
 	ULONG got = 0;
 	int l;
-	if (NT_SUCCESS(class_req(f, 1, 0xfe, 0, &maxlun, 1, &got)) && got == 1 && maxlun < MAX_LUN)
+	if (f->protocol != 0x50)
+		maxlun = 0;   /* CBI/CB: no GET MAX LUN; floppy drives have one unit */
+	else if (NT_SUCCESS(class_req(f, 1, 0xfe, 0, &maxlun, 1, &got)) && got == 1 && maxlun < MAX_LUN)
 		;
 	else
 	{
@@ -970,7 +1156,7 @@ static void scan_luns(FDO *f)
 		cdb[4] = 36;
 		memset(inq, 0, sizeof(inq));
 		for (tries = 0, r = BOT_ERROR; tries < 3 && r != BOT_OK && r != BOT_GONE; tries++)
-			r = bot(f, l, cdb, 6, inq, 36, 1, &res);
+			r = xfer(f, l, cdb, 6, inq, 36, 1, &res);
 		if (r != BOT_OK || (inq[0] & 0xe0))
 		{
 			logf("kexumass: LUN %u: no INQUIRY answer\n", l);

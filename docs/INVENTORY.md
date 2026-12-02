@@ -45,6 +45,7 @@ touchpad), earlier Dell Vostro 1440, Dell Latitude E6410 notes, MSI 848P Neo2-V.
 | SATA AHCI (+ boot disk through it, advanced) | kexahci.mpd, kexinfo /reinstall /ahci | B I(20, 37) E (tests/storage/ahciboot.py) |
 | NVMe | kexnvme.mpd | B I(20) E |
 | USB mass storage | kexumass.sys | B I(11) E (bench ehci-storage) |
+| ... USB floppy drives (UFI over CBI/CB) | kexumass.sys | B E (redirtest.py floppy: SIMULATED CBI drive gets a letter, a 200 KiB file reads back, CRC-32 right); in setup from build 47 |
 | exFAT (read-only, experimental) | KEXFAT.VXD, fs/exfat | B I(18-19) |
 | SD card readers (SDHCI, Ricoh quirks) | kexsdhc.mpd | B I(32) E (tests/storage/sdtest.py) |
 

@@ -181,6 +181,9 @@ Rules and procedures are in `CLAUDE.md`; this file is facts.
   Our build links them instead (toolchain/wdm/drvcrt.c, net/rt/vsnfmt.h, which
   net/rt/nocrt.c shares; host test net/tests/host/test_nocrt.c), so it loads either way.
   Its __GNUC__ branch wants the old MinGW <ddk/...> layout: toolchain/wdm/include/gnuddk.
+- USB floppies (UFI over CBI) work on our kexumass with Windows' NTMAP on top, no NUSB
+  files (redirtest.py floppy). usb-wdm-free's usbflop INF instead needs NUSB's
+  USBSTOR.SYS on 98 SE, which we do not ship.
 - New Hardware wizards for a hot-plugged device can wait at their first page:
   GuestVM.answer_wizards() presses Enter while a wizard window is up (kexguest W; the
   Korean image's titles say 마법사, so the agent decodes cp949).

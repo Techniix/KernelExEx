@@ -1,7 +1,8 @@
 # kexumass.sys: USB mass storage for Windows 98 SE / ME
 
 Own GPLv2 driver for USB flash drives, disks, card readers and CD/DVD
-drives (Bulk-Only Transport; SCSI, ATAPI and UFI command sets).
+drives (Bulk-Only Transport; SCSI, ATAPI and UFI command sets), and USB floppy
+drives (UFI over CBI or CB, the Control/Bulk/Interrupt transports).
 
 Windows 98 SE ships the upper half: NTMAP ("1394/USB Disk": ntmap.inf,
 ntmap.sys, ntmaphlp.pdr) connects WDM storage devices to Windows' disk layer
@@ -15,5 +16,9 @@ ntmap.sys and ntmaphlp.pdr come from the Windows 98 SE CD; Windows asks for
 it when it does not find them.
 
 See the comment at the top of kexumass.c for what testing on Windows 98 SE
-found. Not yet: CBI transport (USB floppy drives), several commands queued
-at once (Bulk-Only allows one).
+found. Not yet: several commands queued at once (Bulk-Only allows one).
+
+USB floppy drives: tests/usb/redirtest.py floppy (usb-wdm-free's SIMULATED
+UFI drive, CBI, on Windows 98's UHCI stack) reads a 200 KiB file back with
+the right CRC-32. UFI has no 6-byte commands: READ(6), WRITE(6) and MODE
+SENSE(6) are sent as their 10-byte forms.

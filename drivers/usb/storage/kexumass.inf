@@ -7,7 +7,7 @@ LayoutFile=layout.inf, layout1.inf, layout2.inf
 Class=USB
 ClassGUID={36FC9E60-C465-11CF-8056-444553540000}
 Provider=%KEX%
-DriverVer=11/11/2026, 1.0.0.0
+DriverVer=12/02/2026, 1.0.1.0
 
 [Manufacturer]
 %KEX%=Models
@@ -17,6 +17,9 @@ DriverVer=11/11/2026, 1.0.0.0
 %atapi%=KexUmass,USB\CLASS_08&SUBCLASS_02&PROT_50
 %atapi%=KexUmass,USB\CLASS_08&SUBCLASS_05&PROT_50
 %ufi%=KexUmass,USB\CLASS_08&SUBCLASS_04&PROT_50
+; USB floppy drives: CBI (00) and CB (01) transports
+%ufi%=KexUmass,USB\CLASS_08&SUBCLASS_04&PROT_00
+%ufi%=KexUmass,USB\CLASS_08&SUBCLASS_04&PROT_01
 %rbc%=KexUmass,USB\CLASS_08&SUBCLASS_01&PROT_50
 
 [KexUmass]
