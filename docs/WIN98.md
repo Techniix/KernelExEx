@@ -262,6 +262,17 @@ Rules and procedures are in `CLAUDE.md`; this file is facts.
   tests/net/tlsvm.py: TLS 1.3/1.2 through winhttp+kextls to openssl s_server, name
   mismatch and self-signed refused: PASS 2026-12-02.
 
+- Mypal 68.14 status (2026-12-02, core2duo, apptest mypal): mypal.exe, mozglue, nss3 and
+  the UCRT load (XP mode via settings.reg; our API-set forwarders; uxtheme/wtsapi32 now
+  load dynamically for NT-mode programs; OLEAUT32 ordinal 327 added). xul.dll then
+  blocks for good inside its own start-up (CPU idle, no kexrt wait involved:
+  KEXRT_TRACE=1 logged nothing), before Mypal can report "Couldn't load XPCOM".
+  Next: log the Win32 calls xul makes during DllMain (an API-call logger), or gdb on the
+  blocked thread's stack. Windows 98 loads DLLs with static TLS dynamically (tested with
+  a synthetic one) and relocates 100 MB images (tested): neither is the problem.
+- kexrt KEXRT_TRACE=1 (environment): waits over 5 s in kexrt's locks, condition
+  variables and keyed events go to C:\KEXRT.LOG with the stack's code addresses.
+
 ## Toolchain facts
 
 - Our VxDs: mingw + toolchain/vxd/le_link.py (LE) + check_vxd.py. WDM drivers:

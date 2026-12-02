@@ -16,6 +16,7 @@
 #define STATUS_NOT_IMPLEMENTED 0xC0000002
 
 FARPROC msvcrt_fn(const char *name);
+DWORD kx_traced_wait(HANDLE h, DWORD ms, const char *what);   /* trace.c */
 
 static FARPROC sysfn(const char *dll, const char *name)
 {
@@ -96,7 +97,7 @@ static LONG kev_meet(void *key, int release, const LARGE_INTEGER *timeout)
 	me.next = kev_list;
 	kev_list = &me;
 	LeaveCriticalSection(&kev_cs);
-	r = WaitForSingleObject(me.ev, nt_timeout_ms(timeout));
+	r = kx_traced_wait(me.ev, nt_timeout_ms(timeout), release ? "NtReleaseKeyedEvent" : "NtWaitForKeyedEvent");
 	if (r != WAIT_OBJECT_0)
 	{
 		EnterCriticalSection(&kev_cs);

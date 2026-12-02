@@ -84,9 +84,11 @@ void kx_sync_thread_detach(void)
 	}
 }
 
+DWORD kx_traced_wait(HANDLE h, DWORD ms, const char *what);   /* trace.c */
+
 static int event_wait(kx_event e, uint32_t ms)
 {
-	return WaitForSingleObject(e, ms) == WAIT_OBJECT_0;
+	return kx_traced_wait(e, ms, "a lock or condition variable (sync_core)") == WAIT_OBJECT_0;
 }
 
 static void event_set(kx_event e)
