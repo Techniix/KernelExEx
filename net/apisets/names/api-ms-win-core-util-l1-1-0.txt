@@ -1,0 +1,5 @@
+Beep kernel32.Beep
+DecodePointer kernel32.DecodePointer
+DecodeSystemPointer kernel32.DecodeSystemPointer
+EncodePointer kernel32.EncodePointer
+EncodeSystemPointer kernel32.EncodeSystemPointer

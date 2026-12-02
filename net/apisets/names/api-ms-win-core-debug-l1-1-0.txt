@@ -1,0 +1,4 @@
+DebugBreak kernel32.DebugBreak
+IsDebuggerPresent kernel32.IsDebuggerPresent
+OutputDebugStringA kernel32.OutputDebugStringA
+OutputDebugStringW kernel32.OutputDebugStringW

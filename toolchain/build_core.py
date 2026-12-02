@@ -719,6 +719,8 @@ def build_rtstart(b: Build):
     objs = b.compile("rttickm", [d / "rtstart.c"], ["-D_WIN32_WINNT=0x0600", "-DRT_TICK_ONLY", "-DRT_WITH_MSVCRT",
                                                     *COMPAT])
     b.link("rttickm", objs, ["kexcrt", "msvcrt", "kernel32"], base="0x400000", entry="entrypoint", kind="exe")
+    objs = b.compile("rtrand", [d / "rtstart.c"], ["-D_WIN32_WINNT=0x0600", "-DRT_RANDOM", *COMPAT])
+    b.link("rtrand", objs, ["kexcrt", "advapi32", "kernel32"], base="0x400000", entry="entrypoint", kind="exe")
 
 
 def build_kextouch_exe(b: Build):

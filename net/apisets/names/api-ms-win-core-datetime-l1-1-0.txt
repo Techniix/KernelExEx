@@ -1,0 +1,4 @@
+GetDateFormatA kernel32.GetDateFormatA
+GetDateFormatW kernel32.GetDateFormatW
+GetTimeFormatA kernel32.GetTimeFormatA
+GetTimeFormatW kernel32.GetTimeFormatW

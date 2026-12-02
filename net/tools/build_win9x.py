@@ -33,7 +33,8 @@ MODULES = {
             NET / "kextls/src" / f for f in
             ("kex_entropy.c", "drbg.c", "kex_platform.c", "truststore.c", "session.c", "digest.c", "apilib.c", "dllmain.c")],
         "defines": ["-DKEXTLS_BUILD"],
-        "libs": ["kernel32", "msvcrt"],
+        "libs": ["kernel32"],   # never msvcrt: an API library (net/rt/nocrt.c says why)
+        "rt": ["w9xrt", "w9xrt_div", "chkstk", "nocrt"],
         "kill_at": False,
     },
     "kexrt": {
@@ -43,7 +44,7 @@ MODULES = {
                      "apilib.c")],
         "defines": [],
         "libs": ["kernel32"],   # never msvcrt: see kexrt/src/kxcrt.c
-        "rt": ["w9xrt_div", "chkstk"],   # w9xrt.c needs msvcrt
+        "rt": ["w9xrt_div", "chkstk", "nocrt"],
         "kill_at": False,
     },
     "bcrypt": {
@@ -100,7 +101,7 @@ MODULES = {
         "def": NET.parent / "apilibs/kexuni/kexuni.def",
     },
 }
-RT = [NET / "rt/w9xrt.c", NET / "rt/w9xrt_div.c", NET / "rt/chkstk.S"]
+RT = [NET / "rt/w9xrt.c", NET / "rt/w9xrt_div.c", NET / "rt/chkstk.S", NET / "rt/nocrt.c"]
 DLLENTRY = NET / "rt/dllentry.c"
 
 
@@ -202,7 +203,8 @@ def main():
     for name, m in MODULES.items():
         objs = [str(objdir / name / (s.stem + ".o")) for s in m["sources"]]
         dll = out / f"{name}.dll"
-        mod_rt = [o for o in rt_objs if Path(o).stem in m["rt"]] if "rt" in m else rt_objs
+        mod_rt = ([o for o in rt_objs if Path(o).stem in m["rt"]] if "rt" in m
+                  else [o for o in rt_objs if Path(o).stem != "nocrt"])
         cmd = ["clang", *TARGET, "-fuse-ld=lld", "-nostdlib", "-shared", "-o", str(dll), *objs, *mod_rt,
                str(objdir / "rt" / "dllentry.o"),
                f"-L{a.sdk.resolve() / 'lib'}", f"-L{out}", *[f"-l{l}" for l in m["libs"]],

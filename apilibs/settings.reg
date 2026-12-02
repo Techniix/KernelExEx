@@ -55,6 +55,8 @@ REGEDIT4
 "*\\7Z.EXE"="WINXP"
 "*\\7ZFM.EXE"="WINXP"
 "*\\7ZG.EXE"="WINXP"
+;-Mypal 68 (UXP browser for XP: checks the version with VerifyVersionInfo)
+"*\\MYPAL.EXE"="WINXP"
 "%WINDIR%\\SYSTEM\\MSIEXEC.EXE"="DCFG1"
 ;-Opera
 "*\\OPERA_11*_SETUP.EXE"="WINXP"

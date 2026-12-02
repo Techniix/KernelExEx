@@ -32,6 +32,8 @@ APP = {
     "npp": ("npp.7.9.2.portable.zip",
             "https://github.com/notepad-plus-plus/notepad-plus-plus/releases/download/v7.9.2/npp.7.9.2.portable.zip",
             None),
+    "mypal": ("mypal-68.14.0.en-US.win32.zip",
+              "https://github.com/Feodor2/Mypal68/releases/download/68.14.0b/mypal-68.14.0.en-US.win32.zip", None),
     "vlc": ("vlc-3.0.24-win32.zip", "https://download.videolan.org/pub/videolan/vlc/3.0.24/win32/vlc-3.0.24-win32.zip",
             "8511356afd680817f3aea624c63032d0936f3d77b2175fb36c8fc16adf9744e8"),
 }
@@ -40,15 +42,23 @@ FRESH = {  # built file -> installed path
     "/home/claude/build/core/kexbases.dll": "C:\\WINDOWS\\KernelEx\\kexbases.dll",
     "/home/claude/build/core/kexbasen.dll": "C:\\WINDOWS\\KernelEx\\kexbasen.dll",
     "/home/claude/build/win9x/dbghelp.dll": "C:\\WINDOWS\\KernelEx\\dbghelp.dll",
+    "/home/claude/build/win9x/kextls.dll": "C:\\WINDOWS\\KernelEx\\kextls.dll",
+    "/home/claude/build/win9x/bcrypt.dll": "C:\\WINDOWS\\KernelEx\\bcrypt.dll",
+    "/home/claude/build/win9x/winhttp.dll": "C:\\WINDOWS\\KernelEx\\winhttp.dll",
     "/home/claude/build/win9x/normaliz.dll": "C:\\WINDOWS\\KernelEx\\normaliz.dll",
+    "/home/claude/build/core/auxiliary/psapi.dll": "C:\\WINDOWS\\KernelEx\\psapi.dll",
+    "/home/claude/build/core/KernelEx.dll": "C:\\WINDOWS\\KernelEx\\KernelEx.dll",
 }
+APISETS = Path("/home/claude/build/apisets")   # net/apisets/gen_apisets.py
+for f in sorted(APISETS.glob("api-ms-win-*.dll")):
+    FRESH[str(f)] = "C:\\WINDOWS\\KernelEx\\" + f.name
 # what setup registers for the DLLs above (KernelEx's own KnownDLLs), as a .reg
 KNOWN = """REGEDIT4
 
 [HKEY_LOCAL_MACHINE\\Software\\KernelEx\\KnownDLLs]
 "DBGHELP"="DBGHELP.DLL"
 "NORMALIZ"="NORMALIZ.DLL"
-"""
+""" + "".join(f'"{f.stem.upper()}"="{f.name}"\n' for f in sorted(APISETS.glob("api-ms-win-*.dll")))
 
 
 def fetch(name):
@@ -146,6 +156,21 @@ def test_npp(a):
     a.kill("notepad++.exe")
 
 
+def test_mypal(a):
+    exe = "C:\\MYPAL\\mypal.exe"
+    try:
+        code, _ = a.run(exe + " about:blank", timeout_ms=180000)
+    except TimeoutError:
+        check("Mypal 68 starts (a browser window, no error box)", False,
+              f"the VM stopped answering: {shot('mypal-hang')}, EIP {G.vm.eip() or 0:#x}")
+        return
+    w = a.windows()
+    box = crash_box(a)
+    check("Mypal 68 starts (a browser window, no error box)", code == STILL_RUNNING and "Mypal" in w and not box,
+          f"exit {code:#x}, {shot('mypal')}\n{w[:1500]}")
+    a.kill("mypal.exe")
+
+
 def vlc_log(a, name):
     try:
         data = a.get("C:\\VLC.LOG")
@@ -208,6 +233,13 @@ def main():
             d.mkdir(parents=True)
             subprocess.run(["unzip", "-qo", str(fetch("npp")), "-d", str(d)], check=True)
         files[str(d)] = "C:\\"
+    if "mypal" in which:
+        d = Path("/tmp/apptest-mypal/MYPAL")   # copied in as C:\\MYPAL
+        if not d.exists():
+            d.parent.mkdir(parents=True, exist_ok=True)
+            subprocess.run(["unzip", "-qo", str(fetch("mypal")), "-d", str(d.parent)], check=True)
+            (d.parent / "mypal").rename(d)
+        files[str(d)] = "C:\\"
     if "vlc" in which:
         d = Path("/tmp/apptest-vlc")
         if not (d / "vlc-3.0.24").exists():
@@ -224,7 +256,7 @@ def main():
         a = g.restart()   # KernelEx reads the per-program modes when Windows starts
         a.codepage = "cp949"
         for name in which:
-            {"7zip": test_7zip, "vlc": test_vlc, "npp": test_npp}[name](a)
+            {"7zip": test_7zip, "vlc": test_vlc, "npp": test_npp, "mypal": test_mypal}[name](a)
         print(f"{time.time() - t0:.0f} s")
     bad = [n for n, ok in results if not ok]
     print("PASS" if not bad else "FAIL: " + ", ".join(bad))

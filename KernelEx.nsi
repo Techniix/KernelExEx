@@ -51,6 +51,7 @@
   !include "WordFunc.nsh"
   !include "TextFunc.nsh"
   !include "drivers\chipset\kexchip_ids.nsh"
+  !include "apisets.nsh"
 
 ;--------------------------------
 ;General
@@ -402,6 +403,10 @@ Section "-Install"
   ;dbghelp (on 98's imagehlp) and normaliz (IdnToAscii): DLLs newer programs import
   !insertmacro NetModule dbghelp DBGHELP
   !insertmacro NetModule normaliz NORMALIZ
+  ;api-ms-win-*.dll forwarders for Visual C++ 2015+ programs (net/apisets): the ones such
+  ;programs ship cannot load on 9x (fixed address, no relocations)
+  SetOutPath "$INSTDIR"
+  !insertmacro KexApiSets
   ;kexrt is an API library only (loaded by the resolver, not by name); in
   ;use while an older version runs, so replaced at the restart like the rest
   GetTempFileName $0 "$INSTDIR"
@@ -2497,6 +2502,7 @@ Section "Uninstall"
   DeleteRegValue HKLM "Software\KernelEx\KnownDLLs" "DBGHELP"
   Delete /REBOOTOK "$INSTDIR\normaliz.dll"
   DeleteRegValue HKLM "Software\KernelEx\KnownDLLs" "NORMALIZ"
+  !insertmacro un.KexApiSets
   Delete /REBOOTOK "$INSTDIR\kexrt.dll"
   Delete "$INSTDIR\certs\roots.pem"
   RMDir "$INSTDIR\certs\local"

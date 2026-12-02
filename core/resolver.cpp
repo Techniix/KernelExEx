@@ -282,7 +282,34 @@ BOOL resolver_process_attach()
 }
 
 /** Original ExportFromOrdinal function. @see ExportFromOrdinal */
-static PROC WINAPI OriExportFromOrdinal(IMAGE_NT_HEADERS* PEh, WORD ordinal)
+PROC WINAPI ExportFromOrdinal(IMTE_KEX* target, MODREF* caller, BOOL is_static, WORD ordinal);
+PROC WINAPI ExportFromName(IMTE_KEX* target, MODREF* caller, BOOL is_static, WORD hint, LPCSTR name);
+
+/** Resolves a forwarded export ("MODULE.name" or "MODULE.#ord") for the module that asked,
+ *  through KernelEx's own resolver: the caller's API configuration applies to the target,
+ *  so a forward may lead to a function KernelEx adds (KernelExEx's api-ms-win-* forwarders
+ *  to kexrt functions, 2026-12). Without a caller: plain GetProcAddress, as before.
+ *  The target module must already be loaded (forwarders that need one import it). */
+static PROC forward_resolve(const char* module_name, const char* fn, MODREF* caller, BOOL is_static)
+{
+	HMODULE hmod = GetModuleHandle(module_name); //should be IGetModuleHandle
+	if (!hmod)
+		return NULL;
+	if (caller)
+	{
+		MODREF* tmr = MRfromCallerAddr((DWORD) hmod);
+		if (tmr)
+		{
+			IMTE_KEX* t = (IMTE_KEX*) (*ppmteModTable)[tmr->mteIndex];
+			if (fn[0] == '#')
+				return ExportFromOrdinal(t, caller, is_static, (WORD) atoi(fn + 1));
+			return ExportFromName(t, caller, is_static, 0, fn);
+		}
+	}
+	return GetProcAddress(hmod, fn); //should be IGetProcAddress
+}
+
+static PROC WINAPI OriExportFromOrdinal(IMAGE_NT_HEADERS* PEh, WORD ordinal, MODREF* caller = NULL, BOOL is_static = FALSE)
 {
 	DWORD img_base;
 	IMAGE_EXPORT_DIRECTORY* Exports;
@@ -336,18 +363,15 @@ static PROC WINAPI OriExportFromOrdinal(IMAGE_NT_HEADERS* PEh, WORD ordinal)
 		while (c);
 		*p = '\0';
 
-		hmod = GetModuleHandle(module_name); //should be IGetModuleHandle
-		if (!hmod) 
-			return NULL;
-
-		return GetProcAddress(hmod, (char*) addr); //should be IGetProcAddress
+		(void) hmod;
+		return forward_resolve(module_name, (const char*) addr, caller, is_static);
 	}
 
 	return (PROC) addr;
 }
 
 /** Original ExportFromName function. @see ExportFromName */
-static PROC WINAPI OriExportFromName(IMAGE_NT_HEADERS* PEh, WORD hint, LPCSTR name)
+static PROC WINAPI OriExportFromName(IMAGE_NT_HEADERS* PEh, WORD hint, LPCSTR name, MODREF* caller = NULL, BOOL is_static = FALSE)
 {
 	DWORD img_base;
 	IMAGE_EXPORT_DIRECTORY* Exports;
@@ -378,7 +402,7 @@ static PROC WINAPI OriExportFromName(IMAGE_NT_HEADERS* PEh, WORD hint, LPCSTR na
 		res = strcmp(name, (char*)(names[hint] + img_base));
 		if (!res)
 		{
-			return OriExportFromOrdinal(PEh, (WORD)(Exports->Base + ordinals[hint]));
+			return OriExportFromOrdinal(PEh, (WORD)(Exports->Base + ordinals[hint]), caller, is_static);
 		}
 		else if (res > 0) 
 		{
@@ -404,7 +428,7 @@ static PROC WINAPI OriExportFromName(IMAGE_NT_HEADERS* PEh, WORD hint, LPCSTR na
 		res = strcmp(name, (char*)(names[curr] + img_base));
 		if (!res)
 		{
-			return OriExportFromOrdinal(PEh, (WORD)(Exports->Base + ordinals[curr]));
+			return OriExportFromOrdinal(PEh, (WORD)(Exports->Base + ordinals[curr]), caller, is_static);
 		}
 		else if (res > 0)
 		{
@@ -475,7 +499,7 @@ inline PROC decode_address(DWORD p, IMAGE_NT_HEADERS* target_NThdr, MODREF* call
 		return (PROC) p;
 	//export forwarding - ordinal number
 	if ((p & 0xffff0000) == 0xffff0000)
-		return OriExportFromOrdinal(target_NThdr, LOWORD(p));
+		return OriExportFromOrdinal(target_NThdr, LOWORD(p), caller, is_static);
 	//non-shared system library
 	if (!IS_SHARED(p))
 		return (PROC)(p + target_NThdr->OptionalHeader.ImageBase);
@@ -516,7 +540,7 @@ PROC WINAPI ExportFromOrdinal(IMTE_KEX* target, MODREF* caller, BOOL is_static, 
 			ret = decode_address(cp.apiconf->get(mod_index, ordinal), 
 					target->pNTHdr, caller, is_static);
 		else 
-			ret = OriExportFromOrdinal(target->pNTHdr, ordinal);
+			ret = OriExportFromOrdinal(target->pNTHdr, ordinal, caller, is_static);
 #ifdef _ENABLE_APIHOOK
 		if (cp.hook_apis)
 		{
@@ -531,7 +555,7 @@ PROC WINAPI ExportFromOrdinal(IMTE_KEX* target, MODREF* caller, BOOL is_static, 
 #endif
 	}
 	else 
-		ret = OriExportFromOrdinal(target->pNTHdr, ordinal);
+		ret = OriExportFromOrdinal(target->pNTHdr, ordinal, caller, is_static);
 
 	if (!ret && is_static)
 	{
@@ -574,7 +598,7 @@ PROC WINAPI ExportFromName(IMTE_KEX* target, MODREF* caller, BOOL is_static, WOR
 			ret = decode_address(cp.apiconf->get(mod_index, hint, name), 
 					target->pNTHdr, caller, is_static);
 		else 
-			ret = OriExportFromName(target->pNTHdr, hint, name);
+			ret = OriExportFromName(target->pNTHdr, hint, name, caller, is_static);
 #ifdef _ENABLE_APIHOOK
 		if (cp.hook_apis)
 		{
@@ -589,7 +613,7 @@ PROC WINAPI ExportFromName(IMTE_KEX* target, MODREF* caller, BOOL is_static, WOR
 #endif
 	}
 	else 
-		ret = OriExportFromName(target->pNTHdr, hint, name);
+		ret = OriExportFromName(target->pNTHdr, hint, name, caller, is_static);
 
 	if (!ret && is_static)
 	{

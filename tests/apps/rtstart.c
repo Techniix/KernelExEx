@@ -10,8 +10,18 @@ typedef struct { SLIST_ENTRY e; int v; } item;
 __declspec(dllimport) int __cdecl _getpid(void);
 #endif
 
+#ifdef RT_RANDOM
+__declspec(dllimport) BOOLEAN WINAPI SystemFunction036(PVOID, ULONG);
+#endif
+
 int entrypoint(void)
 {
+#ifdef RT_RANDOM
+	{
+		unsigned char b[16];
+		ExitProcess(SystemFunction036(b, sizeof(b)) ? 7 : 5);
+	}
+#endif
 #ifdef RT_WITH_MSVCRT
 	if (_getpid() == 0)
 		ExitProcess(4);

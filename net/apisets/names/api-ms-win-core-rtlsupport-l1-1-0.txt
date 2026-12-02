@@ -1,0 +1,3 @@
+RtlCaptureContext ntdll.RtlCaptureContext
+RtlCaptureStackBackTrace ntdll.RtlCaptureStackBackTrace
+RtlUnwind ntdll.RtlUnwind

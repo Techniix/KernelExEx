@@ -1,0 +1,2 @@
+QueryPerformanceCounter kernel32.QueryPerformanceCounter
+QueryPerformanceFrequency kernel32.QueryPerformanceFrequency

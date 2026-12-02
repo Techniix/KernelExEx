@@ -240,6 +240,28 @@ Rules and procedures are in `CLAUDE.md`; this file is facts.
   the SList functions, GetLogicalProcessorInformation, GetNumaHighestNodeNumber
   (kexrt) and dbghelp.dll (ImageNtHeader). 2026-12-01.
 
+- **API libraries must not import msvcrt at all** (kexrt and kextls now link kernel32
+  only, with net/rt/nocrt.c: string functions, malloc on the process heap, _vsnprintf
+  with msvcrt's convention): an EXE importing ADVAPI32!SystemFunction036 (kextls) at
+  load time crashed Windows exactly like the kexrt case (tests/apps/rtstart.c, rtrand).
+  msvcrt's DllMain was in TlsAlloc, waiting on KERNEL32's lock, when VWIN32 faulted.
+- KernelEx resolved a forwarded export only through plain GetProcAddress from inside
+  KernelEx.dll (extensions off there), so a forward to a function KernelEx adds failed;
+  forwards now go through ExportFromName with the original caller
+  (core/resolver.cpp forward_resolve). The target DLL must already be loaded (the 9x
+  rule): forwarders import one function of each target to make sure.
+- Visual C++ 2015+ programs ship Microsoft's api-ms-win-*.dll forwarders: all at
+  10000000h without relocations, so 9x loads only one ("cannot be relocated").
+  net/apisets/gen_apisets.py builds ours (relocatable, own bases, names from the
+  shipped files, core names sent to the 98 DLL that has them), installed in
+  $INSTDIR\apisets and mapped by KernelEx's KnownDLLs, which wins over the program's
+  copies. 2026-12-02.
+- QEMU network for tests: the base image's PCnet (Microsoft's driver) passes no traffic;
+  the e1000 with kexem (GuestVM drivers=...) gets a DHCP address. The Korean image's
+  clock runs on local time (UTC+9), so test certificates must be valid from before now.
+  tests/net/tlsvm.py: TLS 1.3/1.2 through winhttp+kextls to openssl s_server, name
+  mismatch and self-signed refused: PASS 2026-12-02.
+
 ## Toolchain facts
 
 - Our VxDs: mingw + toolchain/vxd/le_link.py (LE) + check_vxd.py. WDM drivers:
