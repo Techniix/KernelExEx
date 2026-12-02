@@ -17,3 +17,4 @@ EXPORTS
 	EnumPageFilesA
 	EnumPageFilesW
 	EmptyWorkingSet
+	GetModuleInformation

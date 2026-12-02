@@ -18,8 +18,9 @@ touchpad), earlier Dell Vostro 1440, Dell Latitude E6410 notes, MSI 848P Neo2-V.
 | Component | Files | State |
 |---|---|---|
 | KernelEx core 4.5.2 + API extensions, compatibility modes | core/, apilibs/, vxd/ | B I(1) |
-| Vista/7 API additions (+ MSVCRT _s, GetAdaptersAddresses, NetShareEnum, WSASendMsg for VLC 3) | kexrt.dll | B I (VLC/7-Zip functions: 44) E (apptest: 7-Zip 26.06, VLC 3.0.24, 2026-12-01) |
+| Vista/7 API additions (+ MSVCRT _s, GetAdaptersAddresses, NetShareEnum, WSASendMsg for VLC 3; SList, processor/NUMA/heap queries, SETUPAPI CM_* for Notepad++/SDL2/Python; no msvcrt import since 2026-12-01) | kexrt.dll | B I (VLC/7-Zip functions: 44) E (apptest: 7-Zip 26.06, VLC 3.0.24, 2026-12-01) |
 | Unicode layer (MSLU replacement) | kexuni.dll | B I |
+| dbghelp.dll on 98's imagehlp (StackWalk64, SymFromAddr...) and normaliz.dll (IdnToAscii, Punycode from Wine) | net/dbghelp, net/normaliz | B (setup: next build) E (Notepad++ loads them) |
 | More than 1 GB / up to 2 GB / up to ~3.5 GB RAM | KEXMEM, kexpatch /mem (PATCHMEM method, R. Loew) | B I(26-27) E (QEMU 2048/3072/3560 MB) |
 | Swap file in RAM above the limit (RAM disk Z:) | KEXRAM.VXD | B I(28) |
 | CPU idle (HLT) | KEXIDLE.VXD, kexidle.exe | B I(36) E (host CPU 48%->7-10%) |
@@ -118,6 +119,7 @@ touchpad), earlier Dell Vostro 1440, Dell Latitude E6410 notes, MSI 848P Neo2-V.
 | Program | State |
 |---|---|
 | 7-Zip 26.06 (installer, 7z, 7zG, 7zFM) | E (apptest, 2026-12-01; WINXP mode via settings.reg) |
+| Notepad++ 7.9.2 (portable) | E (apptest on core2duo, 2026-12-01; needs SSE) |
 | VLC 3.0.24 (Qt UI, audio decode, H.264 + DirectDraw) | E (apptest on core2duo, 2026-12-01); no audio device in the VM; needs SSE2 |
 
 ## Planned, not started

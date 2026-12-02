@@ -39,9 +39,11 @@ MODULES = {
     "kexrt": {
         "base": "0x66C00000",
         "sources": [NET / "kexrt/src" / f for f in
-                    ("sync_core.c", "inet.c", "kernel32_api.c", "ws2_api.c", "misc_api.c", "apilib.c")],
+                    ("sync_core.c", "inet.c", "kernel32_api.c", "ws2_api.c", "misc_api.c", "slist_api.c", "nt6_api.c", "kxcrt.c",
+                     "apilib.c")],
         "defines": [],
-        "libs": ["kernel32", "msvcrt"],
+        "libs": ["kernel32"],   # never msvcrt: see kexrt/src/kxcrt.c
+        "rt": ["w9xrt_div", "chkstk"],   # w9xrt.c needs msvcrt
         "kill_at": False,
     },
     "bcrypt": {
@@ -58,6 +60,24 @@ MODULES = {
         "libs": ["kextls", "wsock32", "advapi32", "kernel32", "msvcrt"],
         "kill_at": True,
         "def": NET / "winhttp/winhttp.def",
+    },
+    # dbghelp.dll on 98's imagehlp.dll (StackWalk64, SymFromAddr...: Mypal, Notepad++)
+    "dbghelp": {
+        "base": "0x66F00000",
+        "sources": [NET / "dbghelp/dbghelp.c"],
+        "defines": [],
+        "libs": ["kernel32", "msvcrt"],
+        "kill_at": True,
+        "def": NET / "dbghelp/dbghelp.def",
+    },
+    # normaliz.dll: IdnToAscii (Punycode from Wine)
+    "normaliz": {
+        "base": "0x66F80000",
+        "sources": [NET / "normaliz/normaliz.c"],
+        "defines": [],
+        "libs": ["user32", "kernel32", "msvcrt"],
+        "kill_at": True,
+        "def": NET / "normaliz/normaliz.def",
     },
     # XInput on the Windows 9x joystick API; installed under all XInput DLL names
     "xinput1_3": {
@@ -182,7 +202,8 @@ def main():
     for name, m in MODULES.items():
         objs = [str(objdir / name / (s.stem + ".o")) for s in m["sources"]]
         dll = out / f"{name}.dll"
-        cmd = ["clang", *TARGET, "-fuse-ld=lld", "-nostdlib", "-shared", "-o", str(dll), *objs, *rt_objs,
+        mod_rt = [o for o in rt_objs if Path(o).stem in m["rt"]] if "rt" in m else rt_objs
+        cmd = ["clang", *TARGET, "-fuse-ld=lld", "-nostdlib", "-shared", "-o", str(dll), *objs, *mod_rt,
                str(objdir / "rt" / "dllentry.o"),
                f"-L{a.sdk.resolve() / 'lib'}", f"-L{out}", *[f"-l{l}" for l in m["libs"]],
                "-Wl,--entry=DllMainCRTStartup@12",

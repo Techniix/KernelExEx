@@ -29,6 +29,9 @@ STILL_RUNNING = 0xFFFFFFFD
 APP = {
     "7zip": ("7z2606.exe", "https://github.com/ip7z/7zip/releases/download/26.06/7z2606.exe",
              "5e38f80c3752de43887e7a99ad10668c14bf64dcc929a636510b54616ea7dec7"),
+    "npp": ("npp.7.9.2.portable.zip",
+            "https://github.com/notepad-plus-plus/notepad-plus-plus/releases/download/v7.9.2/npp.7.9.2.portable.zip",
+            None),
     "vlc": ("vlc-3.0.24-win32.zip", "https://download.videolan.org/pub/videolan/vlc/3.0.24/win32/vlc-3.0.24-win32.zip",
             "8511356afd680817f3aea624c63032d0936f3d77b2175fb36c8fc16adf9744e8"),
 }
@@ -36,7 +39,16 @@ FRESH = {  # built file -> installed path
     "/home/claude/build/win9x/kexrt.dll": "C:\\WINDOWS\\KernelEx\\kexrt.dll",
     "/home/claude/build/core/kexbases.dll": "C:\\WINDOWS\\KernelEx\\kexbases.dll",
     "/home/claude/build/core/kexbasen.dll": "C:\\WINDOWS\\KernelEx\\kexbasen.dll",
+    "/home/claude/build/win9x/dbghelp.dll": "C:\\WINDOWS\\KernelEx\\dbghelp.dll",
+    "/home/claude/build/win9x/normaliz.dll": "C:\\WINDOWS\\KernelEx\\normaliz.dll",
 }
+# what setup registers for the DLLs above (KernelEx's own KnownDLLs), as a .reg
+KNOWN = """REGEDIT4
+
+[HKEY_LOCAL_MACHINE\\Software\\KernelEx\\KnownDLLs]
+"DBGHELP"="DBGHELP.DLL"
+"NORMALIZ"="NORMALIZ.DLL"
+"""
 
 
 def fetch(name):
@@ -45,7 +57,7 @@ def fetch(name):
     if not p.exists():
         APPS.mkdir(parents=True, exist_ok=True)
         subprocess.run(["curl", "-sL", "-o", str(p), url], check=True)
-    if hashlib.sha256(p.read_bytes()).hexdigest() != sha:
+    if sha and hashlib.sha256(p.read_bytes()).hexdigest() != sha:
         sys.exit(f"{p}: SHA-256 mismatch")
     return p
 
@@ -70,7 +82,9 @@ def check(name, ok, detail=""):
 def crash_box(a):
     """the text of an error or "illegal operation" box on screen, or "" """
     w = a.windows()
-    return w if "#32770" in w else ""
+    # a top-level dialog (child dialogs inside a program's own window are indented)
+    tops = [l for l in w.splitlines() if l.startswith('"') and l.rstrip().endswith("[#32770]")]
+    return w if tops else ""
 
 
 def stays_running(a, cmd, secs=20):
@@ -95,6 +109,9 @@ def apply_settings(a):
     """the repository's per-program KernelEx modes (apilibs/settings.reg), as setup imports them"""
     a.put(str(Path(__file__).resolve().parents[2] / "apilibs/settings.reg"), "C:\\KXSET.REG")
     a.run("C:\\WINDOWS\\REGEDIT.EXE /s C:\\KXSET.REG", timeout_ms=60000)
+    Path("/tmp/apptest-known.reg").write_text(KNOWN.replace("\n", "\r\n"))
+    a.put("/tmp/apptest-known.reg", "C:\\KXKNOWN.REG")
+    a.run("C:\\WINDOWS\\REGEDIT.EXE /s C:\\KXKNOWN.REG", timeout_ms=60000)
 
 
 def test_7zip(a):
@@ -120,6 +137,15 @@ def test_7zip(a):
     check("7zG.exe (GUI) compresses and exits", code == 0 and "T2.7Z" in a.ls("C:\\").upper(), f"exit {code:#x}")
 
 
+def test_npp(a):
+    d = "C:\\NPP"
+    ok, code = stays_running(a, d + "\\notepad++.exe C:\\KXSET.REG", 60)
+    w = a.windows()
+    check("Notepad++ 7.9.2 starts and opens a file", ok and "Notepad++" in w and "[Scintilla] REGEDIT4" in w,
+          f"exit {code:#x}, {shot('npp')}\n{w[:800]}")
+    a.kill("notepad++.exe")
+
+
 def vlc_log(a, name):
     try:
         data = a.get("C:\\VLC.LOG")
@@ -138,7 +164,7 @@ def test_vlc(a):
     check("vlc-cache-gen (plugin cache)", code == 0 and "PLUGINS.DAT" in a.ls(d + "\\plugins").upper(), f"exit {code:#x}")
     code, _ = a.run(f"{v} --no-qt-privacy-ask", timeout_ms=90000)
     w = a.windows()
-    check("VLC Qt interface starts", code == STILL_RUNNING and "VLC" in w.upper() and "#32770" not in w,
+    check("VLC Qt interface starts", code == STILL_RUNNING and "VLC" in w.upper() and not crash_box(a),
           f"exit {code:#x}, {shot('vlc-qt')}\n{w[:600]}")
     a.kill("vlc.exe")
     wav("/tmp/apptest-tone.wav")
@@ -176,6 +202,12 @@ def test_vlc(a):
 def main():
     which = [x for x in sys.argv[1:] if not x.startswith("--")] or ["7zip", "vlc"]
     files = {k: v for k, v in FRESH.items() if Path(k).exists()}
+    if "npp" in which:
+        d = Path("/tmp/apptest-npp/NPP")   # copied in as C:\\NPP
+        if not d.exists():
+            d.mkdir(parents=True)
+            subprocess.run(["unzip", "-qo", str(fetch("npp")), "-d", str(d)], check=True)
+        files[str(d)] = "C:\\"
     if "vlc" in which:
         d = Path("/tmp/apptest-vlc")
         if not (d / "vlc-3.0.24").exists():
@@ -192,7 +224,7 @@ def main():
         a = g.restart()   # KernelEx reads the per-program modes when Windows starts
         a.codepage = "cp949"
         for name in which:
-            {"7zip": test_7zip, "vlc": test_vlc}[name](a)
+            {"7zip": test_7zip, "vlc": test_vlc, "npp": test_npp}[name](a)
         print(f"{time.time() - t0:.0f} s")
     bad = [n for n, ok in results if not ok]
     print("PASS" if not bad else "FAIL: " + ", ".join(bad))

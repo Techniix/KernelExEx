@@ -708,6 +708,19 @@ def build_kexguest(b: Build):
            kind="exe")
 
 
+def build_rtstart(b: Build):
+    """tests/apps/rtstart.exe: an EXE that imports kexrt functions at load time and no
+    msvcrt (the Notepad++ case); exit code 7 when the SList functions work."""
+    d = ROOT / "tests/apps"
+    objs = b.compile("rtstart", [d / "rtstart.c"], ["-D_WIN32_WINNT=0x0600", *COMPAT])
+    b.link("rtstart", objs, ["kexcrt", "kernel32"], base="0x400000", entry="entrypoint", kind="exe")
+    objs = b.compile("rttick", [d / "rtstart.c"], ["-D_WIN32_WINNT=0x0600", "-DRT_TICK_ONLY", *COMPAT])
+    b.link("rttick", objs, ["kexcrt", "kernel32"], base="0x400000", entry="entrypoint", kind="exe")
+    objs = b.compile("rttickm", [d / "rtstart.c"], ["-D_WIN32_WINNT=0x0600", "-DRT_TICK_ONLY", "-DRT_WITH_MSVCRT",
+                                                    *COMPAT])
+    b.link("rttickm", objs, ["kexcrt", "msvcrt", "kernel32"], base="0x400000", entry="entrypoint", kind="exe")
+
+
 def build_kextouch_exe(b: Build):
     """kextouch.exe: KEXTOUCH.VXD's helper (wheel events, settings window, report)."""
     d = ROOT / "kextouch"
@@ -829,7 +842,7 @@ STEPS = {"kexcrt": build_kexcrt, "k32ord": build_k32ord, "core": build_core, "ge
          "kexbases": build_kexbases, "kexbasen": build_kexbasen, "sheet": build_sheet, "kexCOM": build_kexcom,
          "auxiliary": build_auxiliary, "verify": build_verify, "vxd": build_vxd,
          "kexwifi": build_kexwifi, "kexvmm": build_kexvmm, "kexfatp": build_kexfatp, "kexramt": build_kexramt, "kexram": build_kexram, "kexfat": build_kexfat,
-         "kexacpi": build_kexacpi, "kexpower": build_kexpower, "kexmem": build_kexmem, "dostools": build_dostools, "kexinfo": build_kexinfo, "kexkeys": build_kexkeys, "kextouch": build_kextouch, "kexdiag": build_kexdiag, "kexidle": build_kexidle, "kexguest": build_kexguest, "kextouchx": build_kextouch_exe, "kexmedia": build_kexmedia, "kexpatch": build_kexpatch}
+         "kexacpi": build_kexacpi, "kexpower": build_kexpower, "kexmem": build_kexmem, "dostools": build_dostools, "kexinfo": build_kexinfo, "kexkeys": build_kexkeys, "kextouch": build_kextouch, "kexdiag": build_kexdiag, "kexidle": build_kexidle, "kexguest": build_kexguest, "rtstart": build_rtstart, "kextouchx": build_kextouch_exe, "kexmedia": build_kexmedia, "kexpatch": build_kexpatch}
 
 
 def main():

@@ -225,6 +225,21 @@ Rules and procedures are in `CLAUDE.md`; this file is facts.
   setupapi, wintrust, dhcpcsvc, sensapi, wldap32 (all present on 98 SE; dbghelp and
   normaliz are not).
 
+- **An API library loaded while a process starts must not import msvcrt.dll.** When an
+  EXE imports a kexrt function, KernelEx loads kexrt (non-shared apilib) during the EXE's
+  import resolution and initialises its dependency tree; with msvcrt in that tree,
+  msvcrt's DllMain ran before kexbasen's, its HeapCreate/HeapAlloc went to kexbasen's
+  allocator before that was set up, and Windows stopped with fatal exception 0E in
+  VWIN32 (the scheduler walking a corrupted waiter list). Any such EXE did this (the
+  bug predates 2026-12; tests/apps/rtstart.c reproduces it). kexrt now links kernel32
+  only, with its own small C functions (net/kexrt/src/kxcrt.c) and msvcrt's through
+  GetProcAddress. Found with gdb on QEMU's stub: break where VWIN32 faulted, read the
+  ring-0 stack top (TSS esp0) for the user CS:EIP/ESP. 2026-12-01.
+- Notepad++ 7.9.2 (portable zip): runs (editor, syntax colours, opens a file) on
+  core2duo; needs SSE (SciLexer uses xorps: "invalid instruction" on pentium2). Needed
+  the SList functions, GetLogicalProcessorInformation, GetNumaHighestNodeNumber
+  (kexrt) and dbghelp.dll (ImageNtHeader). 2026-12-01.
+
 ## Toolchain facts
 
 - Our VxDs: mingw + toolchain/vxd/le_link.py (LE) + check_vxd.py. WDM drivers:

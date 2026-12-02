@@ -18,6 +18,18 @@ extern const kexrt_api kexrt_iphlpapi_apis[];
 extern const int kexrt_iphlpapi_count;
 extern const kexrt_api kexrt_netapi32_apis[];
 extern const int kexrt_netapi32_count;
+extern const kexrt_api kexrt_setupapi_apis[];
+extern const int kexrt_setupapi_count;
+extern const kexrt_api kexrt_ntdll_apis[];
+extern const int kexrt_ntdll_count;
+extern const kexrt_api kexrt_advapi32_apis[];
+extern const int kexrt_advapi32_count;
+extern const kexrt_api kexrt_shlwapi_apis[];
+extern const int kexrt_shlwapi_count;
+extern const kexrt_api kexrt_user32_apis[];
+extern const int kexrt_user32_count;
+extern const kexrt_api kexrt_ole32_apis[];
+extern const int kexrt_ole32_count;
 
 void kexrt_fls_thread_exit(void);
 void kx_sync_thread_detach(void);

@@ -392,9 +392,26 @@ int WINAPI k_GetGeoInfoW(LONG id, DWORD type, LPWSTR data, int len, WORD lang);
 BOOL WINAPI k_GetThreadGroupAffinity(HANDLE thread, void *ga);
 LONG WINAPI k_GetUserGeoID(DWORD geoclass);
 
+/* slist_api.c */
+void WINAPI k_InitializeSListHead(void *list);
+void *WINAPI k_InterlockedPushEntrySList(void *list, void **entry);
+void *WINAPI k_InterlockedPopEntrySList(void *list);
+void *WINAPI k_InterlockedFlushSList(void *list);
+USHORT WINAPI k_QueryDepthSList(void *list);
+BOOL WINAPI k_GetLogicalProcessorInformation(void *buf, PDWORD len);
+BOOL WINAPI k_GetNumaHighestNodeNumber(PULONG node);
+BOOL WINAPI k_HeapQueryInformation(HANDLE heap, DWORD cls, PVOID info, SIZE_T len, PSIZE_T ret);
+BOOL WINAPI k_AttachConsole(DWORD pid);
+
+/* nt6_api.c */
+PVOID WINAPI k_AddVectoredExceptionHandler(ULONG first, PVOID handler);
+ULONG WINAPI k_RemoveVectoredExceptionHandler(PVOID h);
+
 const kexrt_api kexrt_kernel32_apis[] = {
 	{ "AcquireSRWLockExclusive", (unsigned long)k_AcquireSRWLockExclusive },
 	{ "AcquireSRWLockShared", (unsigned long)k_AcquireSRWLockShared },
+	{ "AddVectoredExceptionHandler", (unsigned long)k_AddVectoredExceptionHandler },
+	{ "AttachConsole", (unsigned long)k_AttachConsole },
 	{ "CheckRemoteDebuggerPresent", (unsigned long)k_CheckRemoteDebuggerPresent },
 	{ "CreateEventExA", (unsigned long)k_CreateEventExA },
 	{ "CreateEventExW", (unsigned long)k_CreateEventExW },
@@ -410,21 +427,30 @@ const kexrt_api kexrt_kernel32_apis[] = {
 	{ "GetCurrentConsoleFont", (unsigned long)k_GetCurrentConsoleFont },
 	{ "GetCurrentProcessorNumber", (unsigned long)k_GetCurrentProcessorNumber },
 	{ "GetGeoInfoW", (unsigned long)k_GetGeoInfoW },
+	{ "GetLogicalProcessorInformation", (unsigned long)k_GetLogicalProcessorInformation },
+	{ "GetNumaHighestNodeNumber", (unsigned long)k_GetNumaHighestNodeNumber },
 	{ "GetSystemTimePreciseAsFileTime", (unsigned long)k_GetSystemTimePreciseAsFileTime },
 	{ "GetThreadGroupAffinity", (unsigned long)k_GetThreadGroupAffinity },
 	{ "GetTickCount64", (unsigned long)k_GetTickCount64 },
 	{ "GetUserGeoID", (unsigned long)k_GetUserGeoID },
+	{ "HeapQueryInformation", (unsigned long)k_HeapQueryInformation },
 	{ "InitOnceBeginInitialize", (unsigned long)k_InitOnceBeginInitialize },
 	{ "InitOnceComplete", (unsigned long)k_InitOnceComplete },
 	{ "InitOnceExecuteOnce", (unsigned long)k_InitOnceExecuteOnce },
 	{ "InitOnceInitialize", (unsigned long)k_InitOnceInitialize },
 	{ "InitializeConditionVariable", (unsigned long)k_InitializeConditionVariable },
 	{ "InitializeCriticalSectionEx", (unsigned long)k_InitializeCriticalSectionEx },
+	{ "InitializeSListHead", (unsigned long)k_InitializeSListHead },
 	{ "InitializeSRWLock", (unsigned long)k_InitializeSRWLock },
 	{ "InterlockedCompareExchange64", (unsigned long)k_InterlockedCompareExchange64 },
+	{ "InterlockedFlushSList", (unsigned long)k_InterlockedFlushSList },
+	{ "InterlockedPopEntrySList", (unsigned long)k_InterlockedPopEntrySList },
+	{ "InterlockedPushEntrySList", (unsigned long)k_InterlockedPushEntrySList },
+	{ "QueryDepthSList", (unsigned long)k_QueryDepthSList },
 	{ "QueryUnbiasedInterruptTime", (unsigned long)k_QueryUnbiasedInterruptTime },
 	{ "ReleaseSRWLockExclusive", (unsigned long)k_ReleaseSRWLockExclusive },
 	{ "ReleaseSRWLockShared", (unsigned long)k_ReleaseSRWLockShared },
+	{ "RemoveVectoredExceptionHandler", (unsigned long)k_RemoveVectoredExceptionHandler },
 	{ "SleepConditionVariableCS", (unsigned long)k_SleepConditionVariableCS },
 	{ "SleepConditionVariableSRW", (unsigned long)k_SleepConditionVariableSRW },
 	{ "TryAcquireSRWLockExclusive", (unsigned long)k_TryAcquireSRWLockExclusive },

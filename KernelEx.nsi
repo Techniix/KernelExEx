@@ -399,6 +399,9 @@ Section "-Install"
   !insertmacro NetModule kextls KEXTLS
   !insertmacro NetModule bcrypt BCRYPT
   !insertmacro NetModule winhttp WINHTTP
+  ;dbghelp (on 98's imagehlp) and normaliz (IdnToAscii): DLLs newer programs import
+  !insertmacro NetModule dbghelp DBGHELP
+  !insertmacro NetModule normaliz NORMALIZ
   ;kexrt is an API library only (loaded by the resolver, not by name); in
   ;use while an older version runs, so replaced at the restart like the rest
   GetTempFileName $0 "$INSTDIR"
@@ -2490,6 +2493,10 @@ Section "Uninstall"
   DeleteRegValue HKLM "Software\KernelEx\KnownDLLs" "BCRYPT"
   Delete /REBOOTOK "$INSTDIR\winhttp.dll"
   DeleteRegValue HKLM "Software\KernelEx\KnownDLLs" "WINHTTP"
+  Delete /REBOOTOK "$INSTDIR\dbghelp.dll"
+  DeleteRegValue HKLM "Software\KernelEx\KnownDLLs" "DBGHELP"
+  Delete /REBOOTOK "$INSTDIR\normaliz.dll"
+  DeleteRegValue HKLM "Software\KernelEx\KnownDLLs" "NORMALIZ"
   Delete /REBOOTOK "$INSTDIR\kexrt.dll"
   Delete "$INSTDIR\certs\roots.pem"
   RMDir "$INSTDIR\certs\local"

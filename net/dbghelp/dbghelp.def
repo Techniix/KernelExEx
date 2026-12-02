@@ -1,0 +1,20 @@
+; KernelEx dbghelp.dll exports (on Windows 98's imagehlp.dll)
+LIBRARY dbghelp.dll
+EXPORTS
+EnumerateLoadedModules64=kxd_EnumerateLoadedModules64
+ImageNtHeader=kxd_ImageNtHeader
+MiniDumpWriteDump=kxd_MiniDumpWriteDump
+StackWalk64=kxd_StackWalk64
+SymCleanup=kxd_SymCleanup
+SymFromAddr=kxd_SymFromAddr
+SymFunctionTableAccess64=kxd_SymFunctionTableAccess64
+SymGetLineFromAddr64=kxd_SymGetLineFromAddr64
+SymGetModuleBase64=kxd_SymGetModuleBase64
+SymGetModuleInfo64=kxd_SymGetModuleInfo64
+SymGetOptions=kxd_SymGetOptions
+SymGetSymFromAddr64=kxd_SymGetSymFromAddr64
+SymInitialize=kxd_SymInitialize
+SymLoadModule64=kxd_SymLoadModule64
+SymLoadModuleEx=kxd_SymLoadModuleEx
+SymSetOptions=kxd_SymSetOptions
+UnDecorateSymbolName=kxd_UnDecorateSymbolName

@@ -20,7 +20,7 @@ typedef struct
 	int ordinal_apis_count;
 } apilib_api_table;
 
-static apilib_api_table tables[6];
+static apilib_api_table tables[12];
 
 __declspec(dllexport) const apilib_api_table *get_api_table(void)
 {
@@ -39,7 +39,25 @@ __declspec(dllexport) const apilib_api_table *get_api_table(void)
 	tables[4].target_library = "NETAPI32.DLL";
 	tables[4].named_apis = kexrt_netapi32_apis;
 	tables[4].named_apis_count = kexrt_netapi32_count;
-	tables[5].target_library = NULL;
+	tables[5].target_library = "SETUPAPI.DLL";
+	tables[5].named_apis = kexrt_setupapi_apis;
+	tables[5].named_apis_count = kexrt_setupapi_count;
+	tables[6].target_library = "NTDLL.DLL";
+	tables[6].named_apis = kexrt_ntdll_apis;
+	tables[6].named_apis_count = kexrt_ntdll_count;
+	tables[7].target_library = "ADVAPI32.DLL";
+	tables[7].named_apis = kexrt_advapi32_apis;
+	tables[7].named_apis_count = kexrt_advapi32_count;
+	tables[8].target_library = "SHLWAPI.DLL";
+	tables[8].named_apis = kexrt_shlwapi_apis;
+	tables[8].named_apis_count = kexrt_shlwapi_count;
+	tables[9].target_library = "USER32.DLL";
+	tables[9].named_apis = kexrt_user32_apis;
+	tables[9].named_apis_count = kexrt_user32_count;
+	tables[10].target_library = "OLE32.DLL";
+	tables[10].named_apis = kexrt_ole32_apis;
+	tables[10].named_apis_count = kexrt_ole32_count;
+	tables[11].target_library = NULL;
 	return tables;
 }
 

@@ -60,6 +60,8 @@ project) without delay. Contact us through the project's GitHub issues.
   the Intel video BIOS mode-table formats and the PAM unlock method KEXRES.EXE uses
   (our code). The coreboot project's ironlake northbridge showed where Arrandale keeps
   its PAM registers (the uncore's device 0:1).
+- **The Wine project** (LGPL-2.1-or-later): kexrt's SList functions (ntdll/sync.c) and
+  normaliz.dll's Punycode encoder (ntdll/locale.c RtlIdnToAscii), ported to 98.
 - **mintsuki**: CREGFIX (0BSD), the idea behind KEXMEM's control-register reset.
 - **Damien Bergamini and Atheros Communications**: OpenBSD's athn driver (ISC), the
   Atheros Wi-Fi card driver (kexathn).

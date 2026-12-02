@@ -22,6 +22,55 @@
 #include "kexrt.h"
 #include "inet.h"
 
+/* msvcrt through GetProcAddress: kexrt has no msvcrt import (kxcrt.c says why) */
+FARPROC msvcrt_fn(const char *name);
+#define MSVCRT(type, name) static type p_##name; if (!p_##name) p_##name = (type) (void *) msvcrt_fn(#name)
+typedef int *(__cdecl *errno_t_fn)(void);
+typedef int (__cdecl *vsnp_fn)(char *, size_t, const char *, va_list);
+typedef FILE *(__cdecl *fopen_fn)(const char *, const char *);
+typedef int (__cdecl *sopen_fn)(const char *, int, int, ...);
+typedef size_t (__cdecl *wcstombs_fn)(char *, const wchar_t *, size_t);
+typedef int (__cdecl *sscanf_fn)(const char *, const char *, ...);
+
+static int errno_dummy;
+static int *kx_errno(void)
+{
+	MSVCRT(errno_t_fn, _errno);
+	return p__errno ? p__errno() : &errno_dummy;
+}
+#undef errno
+#define errno (*kx_errno())
+
+static int kx_vsnprintf(char *b, size_t n, const char *f, va_list ap)
+{
+	MSVCRT(vsnp_fn, _vsnprintf);
+	return p__vsnprintf ? p__vsnprintf(b, n, f, ap) : -1;
+}
+
+static FILE *kx_fopen(const char *n, const char *m)
+{
+	MSVCRT(fopen_fn, fopen);
+	return p_fopen ? p_fopen(n, m) : NULL;
+}
+
+static int kx_sopen(const char *n, int o, int sh, int pm)
+{
+	MSVCRT(sopen_fn, _sopen);
+	return p__sopen ? p__sopen(n, o, sh, pm) : -1;
+}
+
+static size_t kx_wcstombs(char *d, const wchar_t *s, size_t n)
+{
+	MSVCRT(wcstombs_fn, wcstombs);
+	return p_wcstombs ? p_wcstombs(d, s, n) : (size_t) -1;
+}
+
+static sscanf_fn kx_sscanf(void)
+{
+	MSVCRT(sscanf_fn, sscanf);
+	return p_sscanf;
+}
+
 /* dotted IPv4 text to an address in network order; 0 if not an address */
 static ULONG inet_addr_kx(const char *s)
 {
@@ -127,7 +176,7 @@ static int __cdecl k__vsnprintf_s(char *buf, size_t size, size_t count, const ch
 		return -1;
 	}
 	limit = (count == _TRUNCATE || count >= size) ? size - 1 : count;
-	r = _vsnprintf(buf, limit, fmt, ap);
+	r = kx_vsnprintf(buf, limit, fmt, ap);
 	if (r >= 0 && (size_t)r <= limit)
 	{
 		buf[r] = 0;
@@ -145,7 +194,7 @@ static int __cdecl k_fopen_s(FILE **pf, const char *name, const char *mode)
 {
 	if (!pf || !name || !mode)
 		return EINVAL;
-	*pf = fopen(name, mode);
+	*pf = kx_fopen(name, mode);
 	return *pf ? 0 : errno;
 }
 
@@ -159,7 +208,7 @@ static int __cdecl k__wsopen_s(int *pfh, const wchar_t *name, int oflag, int shf
 	 * code page */
 	if (!WideCharToMultiByte(CP_ACP, 0, name, -1, a, sizeof(a), NULL, NULL))
 		return ENOENT;
-	*pfh = _sopen(a, oflag, shflag, pmode);
+	*pfh = kx_sopen(a, oflag, shflag, pmode);
 	return *pfh == -1 ? errno : 0;
 }
 
@@ -237,7 +286,7 @@ static int __cdecl k_wcstombs_s(size_t *ret, char *dst, size_t size, const wchar
 	size_t full, limit, n;
 	if (!src || (dst && !size) || (!dst && size))
 		return EINVAL;
-	full = wcstombs(NULL, src, 0);
+	full = kx_wcstombs(NULL, src, 0);
 	if (full == (size_t)-1)
 	{
 		if (dst)
@@ -258,7 +307,7 @@ static int __cdecl k_wcstombs_s(size_t *ret, char *dst, size_t size, const wchar
 			*ret = 0;
 		return ERANGE;
 	}
-	n = wcstombs(dst, src, limit);
+	n = kx_wcstombs(dst, src, limit);
 	if (n == (size_t)-1)
 		n = 0;
 	dst[n] = 0;
@@ -323,7 +372,9 @@ static int __cdecl k_sscanf_s(const char *buf, const char *fmt, ...)
 	va_end(ap);
 	while (n < 32)
 		a[n++] = NULL;
-	return sscanf(buf, fmt, a[0], a[1], a[2], a[3], a[4], a[5], a[6], a[7], a[8], a[9], a[10], a[11], a[12],
+	if (!kx_sscanf())
+		return -1;
+	return kx_sscanf()(buf, fmt, a[0], a[1], a[2], a[3], a[4], a[5], a[6], a[7], a[8], a[9], a[10], a[11], a[12],
 	              a[13], a[14], a[15], a[16], a[17], a[18], a[19], a[20], a[21], a[22], a[23], a[24], a[25],
 	              a[26], a[27], a[28], a[29], a[30], a[31]);
 }
@@ -642,6 +693,10 @@ int WINAPI k_WSASendMsg(SOCKET s, LPWSAMSG msg, DWORD flags, LPDWORD sent, LPWSA
 	return p(s, msg->lpBuffers, msg->dwBufferCount, sent, flags, msg->name, msg->name ? msg->namelen : 0, ov, done);
 }
 
+/* nt6_api.c */
+DWORD WINAPI k_NetUserGetInfo_ex(LPCWSTR s, LPCWSTR u, DWORD l, LPBYTE *b);
+DWORD WINAPI k_NetGetDCName_ex(LPCWSTR s, LPCWSTR d, LPBYTE *b);
+
 /* ---------------- tables (sorted by strcmp) ---------------- */
 
 const kexrt_api kexrt_msvcrt_apis[] = {
@@ -663,7 +718,74 @@ const int kexrt_iphlpapi_count = sizeof(kexrt_iphlpapi_apis) / sizeof(kexrt_iphl
 
 const kexrt_api kexrt_netapi32_apis[] = {
 	{ "NetApiBufferFree", (unsigned long)k_NetApiBufferFree },
+	{ "NetGetDCName", (unsigned long)k_NetGetDCName_ex },
 	{ "NetShareEnum", (unsigned long)k_NetShareEnum },
+	{ "NetUserGetInfo", (unsigned long)k_NetUserGetInfo_ex },
 };
 const int kexrt_netapi32_count = sizeof(kexrt_netapi32_apis) / sizeof(kexrt_netapi32_apis[0]);
 
+
+/* ---------------- SETUPAPI device-tree functions ---------------- */
+
+/* Windows 2000 and later export CM_* from setupapi as well; on 98 they are only in
+ * cfgmgr32.dll (which has them since 95): forward */
+typedef DWORD (WINAPI *cm_locate_fn)(PDWORD, LPSTR, ULONG);
+typedef DWORD (WINAPI *cm_parent_fn)(PDWORD, DWORD, ULONG);
+typedef DWORD (WINAPI *cm_id_fn)(DWORD, LPSTR, ULONG, ULONG);
+
+static FARPROC cfgmgr(const char *name)
+{
+	static HMODULE m;
+	if (!m)
+		m = LoadLibraryA("CFGMGR32.DLL");
+	return m ? GetProcAddress(m, name) : NULL;
+}
+
+#define CR_FAILURE 0x13
+#define CR_BUFFER_SMALL 0x1A
+
+static DWORD WINAPI k_CM_Locate_DevNodeA(PDWORD dev, LPSTR id, ULONG flags)
+{
+	cm_locate_fn f = (cm_locate_fn) (void *) cfgmgr("CM_Locate_DevNodeA");
+	return f ? f(dev, id, flags) : CR_FAILURE;
+}
+
+static DWORD WINAPI k_CM_Locate_DevNodeW(PDWORD dev, LPWSTR id, ULONG flags)
+{
+	char a[MAX_PATH];
+	if (id && !WideCharToMultiByte(CP_ACP, 0, id, -1, a, sizeof(a), NULL, NULL))
+		return CR_FAILURE;
+	return k_CM_Locate_DevNodeA(dev, id ? a : NULL, flags);
+}
+
+static DWORD WINAPI k_CM_Get_Parent(PDWORD parent, DWORD dev, ULONG flags)
+{
+	cm_parent_fn f = (cm_parent_fn) (void *) cfgmgr("CM_Get_Parent");
+	return f ? f(parent, dev, flags) : CR_FAILURE;
+}
+
+static DWORD WINAPI k_CM_Get_Device_IDA(DWORD dev, LPSTR buf, ULONG len, ULONG flags)
+{
+	cm_id_fn f = (cm_id_fn) (void *) cfgmgr("CM_Get_Device_IDA");
+	return f ? f(dev, buf, len, flags) : CR_FAILURE;
+}
+
+static DWORD WINAPI k_CM_Get_Device_IDW(DWORD dev, LPWSTR buf, ULONG len, ULONG flags)
+{
+	char a[MAX_PATH];
+	DWORD r = k_CM_Get_Device_IDA(dev, a, sizeof(a), flags);
+	if (r)
+		return r;
+	if (!MultiByteToWideChar(CP_ACP, 0, a, -1, buf, (int) len))
+		return CR_BUFFER_SMALL;
+	return 0;
+}
+
+const kexrt_api kexrt_setupapi_apis[] = {
+	{ "CM_Get_Device_IDA", (unsigned long)k_CM_Get_Device_IDA },
+	{ "CM_Get_Device_IDW", (unsigned long)k_CM_Get_Device_IDW },
+	{ "CM_Get_Parent", (unsigned long)k_CM_Get_Parent },
+	{ "CM_Locate_DevNodeA", (unsigned long)k_CM_Locate_DevNodeA },
+	{ "CM_Locate_DevNodeW", (unsigned long)k_CM_Locate_DevNodeW },
+};
+const int kexrt_setupapi_count = sizeof(kexrt_setupapi_apis) / sizeof(kexrt_setupapi_apis[0]);

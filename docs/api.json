@@ -97,6 +97,51 @@
      "provider": "kexbases"
     },
     {
+     "name": "CredDeleteA",
+     "kind": "new",
+     "provider": "kexrt"
+    },
+    {
+     "name": "CredDeleteW",
+     "kind": "new",
+     "provider": "kexrt"
+    },
+    {
+     "name": "CredEnumerateA",
+     "kind": "new",
+     "provider": "kexrt"
+    },
+    {
+     "name": "CredEnumerateW",
+     "kind": "new",
+     "provider": "kexrt"
+    },
+    {
+     "name": "CredFree",
+     "kind": "new",
+     "provider": "kexrt"
+    },
+    {
+     "name": "CredReadA",
+     "kind": "new",
+     "provider": "kexrt"
+    },
+    {
+     "name": "CredReadW",
+     "kind": "new",
+     "provider": "kexrt"
+    },
+    {
+     "name": "CredWriteA",
+     "kind": "new",
+     "provider": "kexrt"
+    },
+    {
+     "name": "CredWriteW",
+     "kind": "new",
+     "provider": "kexrt"
+    },
+    {
      "name": "CryptAcquireContextW",
      "kind": "stub",
      "provider": "kexbases"
@@ -783,6 +828,96 @@
     }
    ]
   },
+  "DBGHELP.DLL": {
+   "note": "net/dbghelp: the XP debug-help API on 98's imagehlp (stacks, symbols)",
+   "functions": [
+    {
+     "name": "EnumerateLoadedModules64",
+     "kind": "new",
+     "provider": "dbghelp.dll"
+    },
+    {
+     "name": "ImageNtHeader",
+     "kind": "new",
+     "provider": "dbghelp.dll"
+    },
+    {
+     "name": "MiniDumpWriteDump",
+     "kind": "new",
+     "provider": "dbghelp.dll"
+    },
+    {
+     "name": "StackWalk64",
+     "kind": "new",
+     "provider": "dbghelp.dll"
+    },
+    {
+     "name": "SymCleanup",
+     "kind": "new",
+     "provider": "dbghelp.dll"
+    },
+    {
+     "name": "SymFromAddr",
+     "kind": "new",
+     "provider": "dbghelp.dll"
+    },
+    {
+     "name": "SymFunctionTableAccess64",
+     "kind": "new",
+     "provider": "dbghelp.dll"
+    },
+    {
+     "name": "SymGetLineFromAddr64",
+     "kind": "new",
+     "provider": "dbghelp.dll"
+    },
+    {
+     "name": "SymGetModuleBase64",
+     "kind": "new",
+     "provider": "dbghelp.dll"
+    },
+    {
+     "name": "SymGetModuleInfo64",
+     "kind": "new",
+     "provider": "dbghelp.dll"
+    },
+    {
+     "name": "SymGetOptions",
+     "kind": "new",
+     "provider": "dbghelp.dll"
+    },
+    {
+     "name": "SymGetSymFromAddr64",
+     "kind": "new",
+     "provider": "dbghelp.dll"
+    },
+    {
+     "name": "SymInitialize",
+     "kind": "new",
+     "provider": "dbghelp.dll"
+    },
+    {
+     "name": "SymLoadModule64",
+     "kind": "new",
+     "provider": "dbghelp.dll"
+    },
+    {
+     "name": "SymLoadModuleEx",
+     "kind": "new",
+     "provider": "dbghelp.dll"
+    },
+    {
+     "name": "SymSetOptions",
+     "kind": "new",
+     "provider": "dbghelp.dll"
+    },
+    {
+     "name": "UnDecorateSymbolName",
+     "kind": "new",
+     "provider": "dbghelp.dll"
+    }
+   ]
+  },
   "GDI32.DLL": {
    "note": "",
    "functions": [
@@ -1192,9 +1327,19 @@
      "provider": "kexbases"
     },
     {
+     "name": "AddVectoredExceptionHandler",
+     "kind": "new",
+     "provider": "kexrt"
+    },
+    {
      "name": "AssignProcessToJobObject",
      "kind": "new",
      "provider": "kexbases"
+    },
+    {
+     "name": "AttachConsole",
+     "kind": "new",
+     "provider": "kexrt"
     },
     {
      "name": "BuildCommDCBAndTimeoutsW",
@@ -1732,6 +1877,11 @@
      "provider": "kexbasen"
     },
     {
+     "name": "GetLogicalProcessorInformation",
+     "kind": "new",
+     "provider": "kexrt"
+    },
+    {
      "name": "GetLongPathNameW",
      "kind": "replaced",
      "provider": "kexbases"
@@ -1765,6 +1915,11 @@
      "name": "GetNativeSystemInfo",
      "kind": "new",
      "provider": "kexbases"
+    },
+    {
+     "name": "GetNumaHighestNodeNumber",
+     "kind": "new",
+     "provider": "kexrt"
     },
     {
      "name": "GetNumberFormatW",
@@ -2002,6 +2157,11 @@
      "provider": "kexbases"
     },
     {
+     "name": "HeapQueryInformation",
+     "kind": "new",
+     "provider": "kexrt"
+    },
+    {
      "name": "HeapReAlloc",
      "kind": "replaced",
      "provider": "kexbasen"
@@ -2037,6 +2197,11 @@
      "provider": "kexrt"
     },
     {
+     "name": "InitializeSListHead",
+     "kind": "new",
+     "provider": "kexrt"
+    },
+    {
      "name": "InitializeSRWLock",
      "kind": "new",
      "provider": "kexrt"
@@ -2063,6 +2228,21 @@
     },
     {
      "name": "InterlockedCompareExchange64",
+     "kind": "new",
+     "provider": "kexrt"
+    },
+    {
+     "name": "InterlockedFlushSList",
+     "kind": "new",
+     "provider": "kexrt"
+    },
+    {
+     "name": "InterlockedPopEntrySList",
+     "kind": "new",
+     "provider": "kexrt"
+    },
+    {
+     "name": "InterlockedPushEntrySList",
      "kind": "new",
      "provider": "kexrt"
     },
@@ -2252,6 +2432,11 @@
      "provider": "kexbases"
     },
     {
+     "name": "QueryDepthSList",
+     "kind": "new",
+     "provider": "kexrt"
+    },
+    {
      "name": "QueryDosDeviceW",
      "kind": "mslu",
      "provider": "kexbasen"
@@ -2320,6 +2505,11 @@
      "name": "RemoveDirectoryW",
      "kind": "replaced",
      "provider": "kexbases"
+    },
+    {
+     "name": "RemoveVectoredExceptionHandler",
+     "kind": "new",
+     "provider": "kexrt"
     },
     {
      "name": "ReplaceFileA",
@@ -2812,7 +3002,57 @@
      "provider": "kexrt"
     },
     {
+     "name": "NetGetDCName",
+     "kind": "new",
+     "provider": "kexrt"
+    },
+    {
      "name": "NetShareEnum",
+     "kind": "new",
+     "provider": "kexrt"
+    },
+    {
+     "name": "NetUserGetInfo",
+     "kind": "new",
+     "provider": "kexrt"
+    }
+   ]
+  },
+  "NORMALIZ.DLL": {
+   "note": "net/normaliz: IdnToAscii (Punycode from Wine)",
+   "functions": [
+    {
+     "name": "IdnToAscii",
+     "kind": "new",
+     "provider": "normaliz.dll"
+    }
+   ]
+  },
+  "NTDLL.DLL": {
+   "note": "",
+   "functions": [
+    {
+     "name": "NtCreateKeyedEvent",
+     "kind": "new",
+     "provider": "kexrt"
+    },
+    {
+     "name": "NtOpenKeyedEvent",
+     "kind": "new",
+     "provider": "kexrt"
+    },
+    {
+     "name": "NtQueryObject",
+     "kind": "new",
+     "provider": "kexrt"
+    },
+    {
+     "name": "NtReleaseKeyedEvent",
+     "kind": "new",
+     "provider": "kexrt"
+    },
+    {
+     "name": "NtWaitForKeyedEvent",
      "kind": "new",
      "provider": "kexrt"
     }
@@ -2821,6 +3061,16 @@
   "OLE32.DLL": {
    "note": "",
    "functions": [
+    {
+     "name": "CoAllowSetForegroundWindow",
+     "kind": "new",
+     "provider": "kexrt"
+    },
+    {
+     "name": "CoGetContextToken",
+     "kind": "new",
+     "provider": "kexrt"
+    },
     {
      "name": "CoWaitForMultipleHandles",
      "kind": "new",
@@ -3237,6 +3487,11 @@
      "provider": "psapi.dll"
     },
     {
+     "name": "GetModuleInformation",
+     "kind": "new",
+     "provider": "psapi.dll"
+    },
+    {
      "name": "GetProcessFlags",
      "kind": "new",
      "provider": "psapi.dll"
@@ -3300,6 +3555,36 @@
      "name": "UuidToStringW",
      "kind": "replaced",
      "provider": "kexbasen"
+    }
+   ]
+  },
+  "SETUPAPI.DLL": {
+   "note": "",
+   "functions": [
+    {
+     "name": "CM_Get_Device_IDA",
+     "kind": "new",
+     "provider": "kexrt"
+    },
+    {
+     "name": "CM_Get_Device_IDW",
+     "kind": "new",
+     "provider": "kexrt"
+    },
+    {
+     "name": "CM_Get_Parent",
+     "kind": "new",
+     "provider": "kexrt"
+    },
+    {
+     "name": "CM_Locate_DevNodeA",
+     "kind": "new",
+     "provider": "kexrt"
+    },
+    {
+     "name": "CM_Locate_DevNodeW",
+     "kind": "new",
+     "provider": "kexrt"
     }
    ]
   },
@@ -3465,6 +3750,21 @@
      "name": "SHGetFolderPathW",
      "kind": "new",
      "provider": "kexbasen"
+    }
+   ]
+  },
+  "SHLWAPI.DLL": {
+   "note": "",
+   "functions": [
+    {
+     "name": "PathUnExpandEnvStringsA",
+     "kind": "new",
+     "provider": "kexrt"
+    },
+    {
+     "name": "PathUnExpandEnvStringsW",
+     "kind": "new",
+     "provider": "kexrt"
     }
    ]
   },
@@ -3890,6 +4190,11 @@
      "name": "GetWindowLongW",
      "kind": "replaced",
      "provider": "kexbases"
+    },
+    {
+     "name": "GetWindowRgnBox",
+     "kind": "new",
+     "provider": "kexrt"
     },
     {
      "name": "GetWindowTextLengthW",

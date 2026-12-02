@@ -347,3 +347,58 @@ BOOL WINAPI EmptyWorkingSet( HANDLE hProcess )
 	SetLastError(ERROR_CALL_NOT_IMPLEMENTED);
 	return FALSE;	
 }
+
+/* GetModuleInformation (KernelExEx, 2026-12: Mypal's xul.dll imports it): for the own
+ * process from the module's PE header; for another process from a ToolHelp snapshot
+ * (no entry point there) */
+typedef struct
+{
+	LPVOID lpBaseOfDll;
+	DWORD SizeOfImage;
+	LPVOID EntryPoint;
+} KX_MODULEINFO;
+
+BOOL WINAPI GetModuleInformation(HANDLE hProcess, HMODULE hModule, KX_MODULEINFO *lpmodinfo, DWORD cb)
+{
+	if (cb < sizeof(KX_MODULEINFO) || IsBadWritePtr(lpmodinfo, sizeof(KX_MODULEINFO)))
+	{
+		SetLastError(ERROR_INSUFFICIENT_BUFFER);
+		return FALSE;
+	}
+	if (hProcess == GetCurrentProcess() || GetProcessId(hProcess) == GetCurrentProcessId())
+	{
+		IMAGE_DOS_HEADER *dos = (IMAGE_DOS_HEADER *) (hModule ? hModule : GetModuleHandle(NULL));
+		IMAGE_NT_HEADERS *nt;
+		if (IsBadReadPtr(dos, sizeof(*dos)) || dos->e_magic != IMAGE_DOS_SIGNATURE)
+		{
+			SetLastError(ERROR_INVALID_HANDLE);
+			return FALSE;
+		}
+		nt = (IMAGE_NT_HEADERS *) ((BYTE *) dos + dos->e_lfanew);
+		lpmodinfo->lpBaseOfDll = dos;
+		lpmodinfo->SizeOfImage = nt->OptionalHeader.SizeOfImage;
+		lpmodinfo->EntryPoint = nt->OptionalHeader.AddressOfEntryPoint ?
+		                        (BYTE *) dos + nt->OptionalHeader.AddressOfEntryPoint : NULL;
+		return TRUE;
+	}
+	{
+		MODULEENTRY32 me;
+		HANDLE snap = CreateToolhelp32Snapshot(TH32CS_SNAPMODULE, GetProcessId(hProcess));
+		BOOL ok;
+		if (snap == INVALID_HANDLE_VALUE)
+			return FALSE;
+		me.dwSize = sizeof(me);
+		for (ok = Module32First(snap, &me); ok; ok = Module32Next(snap, &me))
+			if (me.hModule == hModule)
+			{
+				lpmodinfo->lpBaseOfDll = me.modBaseAddr;
+				lpmodinfo->SizeOfImage = me.modBaseSize;
+				lpmodinfo->EntryPoint = NULL;
+				CloseHandle(snap);
+				return TRUE;
+			}
+		CloseHandle(snap);
+		SetLastError(ERROR_INVALID_HANDLE);
+		return FALSE;
+	}
+}

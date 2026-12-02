@@ -37,6 +37,8 @@ KIND_TEXT = {
 DLL_NOTES = {
     "WINHTTP.DLL": "net/winhttp: synchronous WinHTTP with TLS 1.2/1.3 (kextls)",
     "BCRYPT.DLL": "net/bcrypt: CNG subset: RNG, MD5, SHA-1, SHA-2, HMAC",
+    "DBGHELP.DLL": "net/dbghelp: the XP debug-help API on 98's imagehlp (stacks, symbols)",
+    "NORMALIZ.DLL": "net/normaliz: IdnToAscii (Punycode from Wine)",
     "KEXTLS.DLL": "net/kextls: direct TLS client, digest and random API (include/kextls.h)",
     "MSIMG32.DLL": "auxiliary/msimg32",
     "PDH.DLL": "auxiliary/pdh (stubs)",
@@ -152,6 +154,8 @@ def build():
 
     whole = {
         "WINHTTP.DLL": def_exports(ROOT / "net/winhttp/winhttp.def"),
+        "DBGHELP.DLL": def_exports(ROOT / "net/dbghelp/dbghelp.def"),
+        "NORMALIZ.DLL": def_exports(ROOT / "net/normaliz/normaliz.def"),
         "BCRYPT.DLL": re.findall(r"__declspec\(dllexport\)[^\n(]*WINAPI\s+(BCrypt\w+)\s*\(",
                                  text(ROOT / "net/bcrypt/bcrypt.c")),
         "KEXTLS.DLL": re.findall(r"KEXTLS_API\s[^;(]*?\b(kextls_\w+)\s*\(",
