@@ -159,6 +159,23 @@ CASES = {
         # after kexehci's restart: the audio device's wizard (uac1, Windows' KS parts from the CD)
         "post_pages": 10,
     },
+    "uaudio-uac1-src": {
+        "what": "kexehci isochronous + composite: QEMU's USB audio at high speed (tests/usb/qemu-usb-audio-hs.patch) on EHCI, usb-wdm-free's uac1 built from source (build_usbwdm.py, C++ PortCls miniport) plays TADA.WAV",
+        "qemu_bin": "/tmp/qemu-new",
+        # our QEMU build has no user networking: the image's PCnet card, unconnected
+        "nic": "none",
+        "qemu": ["-device", "pcnet,addr=03.0", "-audiodev", "wav,id=snd0,path={work}/out.wav", "-device", "ich9-usb-ehci1,id=ehci",
+                 "-device", "usb-audio,bus=ehci.0,highspeed=on,audiodev=snd0"],
+        "files": ["{sys:kexehci.sys}", str(ROOT / "drivers/usb/ehci/kexehci.inf"),
+                  "/home/claude/build/usbwdm-src/uac1wdm.sys", USBWDM_FREE + "/audio/uac1/w98se/uac1wdm.inf"],
+        "expect": [],
+        "forbid": [],
+        "wait": 60,
+        "play": True,
+        "install": "inf",
+        # after kexehci's restart: the audio device's wizard (uac1, Windows' KS parts from the CD)
+        "post_pages": 10,
+    },
     "ehci-storage": {
         "what": "kexehci + kexumass (debug builds: build_kexusb.py --debugcon, pass with --sys): a high-speed USB disk on QEMU's ICH9 EHCI is found and read (regression check for kexehci)",
         "qemu": ["-drive", "if=none,id=ustick,file={work}/stick.img,format=raw", "-device", "ich9-usb-ehci1,id=ehci",

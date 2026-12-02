@@ -143,6 +143,13 @@ class GuestVM:
         Image.open(ppm).save(png)
         return png
 
+    def plug_usbredir(self, port, name="redir0", bus=None):
+        """hot-plug a usbredir device served on 127.0.0.1:port (a simulated device such
+        as usb-wdm-free's uvcsim.py or midiemu.py), as a user plugs a device in once
+        Windows is up; bus: e.g. "ehci.0" (default: the machine's first USB bus)"""
+        self.vm.cmd(f"chardev-add socket,id={name},host=127.0.0.1,port={port}")
+        self.vm.cmd(f"device_add usb-redir,chardev={name},id={name}d" + (f",bus={bus}" if bus else ""))
+
     def restart(self):
         """restart Windows through the agent and wait for it to answer again"""
         self.agent.restart()

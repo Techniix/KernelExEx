@@ -156,7 +156,12 @@ Rules and procedures are in `CLAUDE.md`; this file is facts.
 - QEMU's EHCI runs iTDs but skips every siTD ("split transfers are not implemented"), and
   has no high-speed iso device: tests/usb/qemu-usb-audio-hs.patch adds usb-audio
   highspeed=on (bInterval 4: 1 ms) to our QEMU build.
-- Webcams (uvc98's uvcm2.sys, built here, tests/usb/uvctest.py): 98 SE's own usbhub does
+- tests/usb/redirtest.py (uvc, midi, uac2) is the shared harness for usb-wdm-free's
+  SIMULATED usbredir devices: GuestVM.plug_usbredir hot-plugs one after Windows is up.
+  midiemu.py needs its C codec as a host library: umpkt.c builds as a Linux .so
+  unchanged (`--codec`). Use the release folder's 98 INF (free/.../w98se/), not
+  src/'s multi-OS INF: with src/'s usbmidi.inf the wizard left problem 1.
+- Webcams (uvc98's uvcm2.sys, built here, redirtest.py uvc): 98 SE's own usbhub does
   not split a composite camera (compatible IDs end in USB\COMPOSITE, no Class_0E
   interface IDs), so only UVCM298.INF's whole-device line binds; the class lines need
   kexehci's per-function PDOs. Test with usb-wdm-free's uvcsim.py (isochronous, default
@@ -164,6 +169,13 @@ Rules and procedures are in `CLAUDE.md`; this file is facts.
   1). Plug the usbredir device in after Windows is up (chardev-add + device_add); the
   PIIX3 UHCI is new hardware to the base image, so restart once first. capgrab.exe goes
   AVICap -> "Microsoft WDM Image Capture" -> stream.sys -> uvcm2.
+- C++ PortCls miniports (usb-wdm-free's uac1/uac2/usbmidi) build with clang
+  (-fno-exceptions -fno-rtti): MSVC's and clang's vtables agree for COM interfaces
+  without virtual destructors. Needed: DECLSPEC_NOVTABLE/DECLSPEC_NOTHROW and the 98
+  DDK's misspelled IID_IAdapterPowerManagment (toolchain/wdm/include/portcls.h), and the
+  KS GUIDs as data (toolchain/wdm/ksguids.c; mmreg.h and ksmedia.h both define three of
+  them). Our source is newer than upstream's release: it adds IoInvalidateDeviceState and
+  PcRequestNewPowerState imports (both in 98's export lists).
 - Building uvcm2 with MinGW: strmini.h's StreamClass{Device,Stream}Notification must be
   variadic __cdecl (toolchain/wdm/include/strmini.h), ksmedia.h needs TCHAR; 98's
   stream.sys does export both notifications (net/tools/exports/win98se-wdm/stream.sys.txt

@@ -40,7 +40,24 @@ DRIVERS = {
     # USB video class (webcams): a STREAM.SYS minidriver
     "uvcm2": ("video/uvc98", "uvcm1 uvcwork uvcport uvcportn uvcflow uvcown uvcgen uvcusb uvcdesc uvcctrl uvcneg "
               "uvciso uvcpay uvcfmt", ["-DUVWORK_USB=1", "-D_WIN32_WINNT=0x0500"], "video/uvc98/w98se-me/uvcm2.sys"),
+    # audio: PortCls miniports in C++ (MSVC 6 class layout = COM vtables; clang's
+    # Itanium vtables agree for interfaces without virtual destructors)
+    "uac1wdm": ("audio/uac1", "../common/uacwdm.cpp ../common/uacdesc ../common/uacrate ../common/uacusb "
+                "../common/uactopo ../common/uacplan ../common/uacvol ../common/uaclevel ../common/uacctl "
+                "../common/uaccap uac1desc uacfmt uac1model ../common/uacconv",
+                ["-DUAC_V1=1", "-DUAC1_BUILD=5", "-DDEVL=1"], "audio/uac1/w98se/uac1wdm.sys"),
+    "uac2wdm": ("audio/uac2", "../common/uacwdm.cpp ../common/uacdesc ../common/uacrate ../common/uacusb "
+                "../common/uactopo ../common/uacplan ../common/uacvol ../common/uaclevel ../common/uacctl "
+                "../common/uaccap", ["-DDEVL=1"], "audio/uac2/w98se-me/uac2wdm.sys"),
+    "usbmidi": ("audio/usbmidi", "usbmidi.cpp umusb umpkt msdesc", ["-DDEVL=1"], "audio/usbmidi/w98se/usbmidi.sys"),
 }
+
+CXX = ["-fno-exceptions", "-fno-rtti", "-fno-threadsafe-statics", "-fno-use-cxa-atexit"]
+
+
+def sources(d, mods):
+    """module names: a stem is <stem>.c; a name with an extension is taken as it is"""
+    return [d / (m if Path(m).suffix else f"{m}.c") for m in mods.split()]
 
 
 def imports(sysf):
@@ -71,9 +88,13 @@ def main():
         d = src / "src" / pkg
         dout = out / name
         dout.mkdir(exist_ok=True)
-        objs = wdm.compile([d / f"{m}.c" for m in mods.split()], dout, sdk,
-                           wdm.MSVC_COMPAT + ["-DDBG=0", "-I", str(d)] + defs)
+        flags = wdm.MSVC_COMPAT + ["-DDBG=0", "-I", str(d), "-I", str(d.parent / "common")] + defs
+        srcs = sources(d, mods)
+        objs = wdm.compile([c for c in srcs if c.suffix == ".c"], dout, sdk, flags)
+        objs += wdm.compile([c for c in srcs if c.suffix == ".cpp"], dout, sdk, flags + CXX)
         objs += wdm.compile(wdm.msvc_runtime(), dout, sdk)
+        if any(c.suffix == ".cpp" for c in srcs):   # PortCls miniports: the KS GUIDs as data
+            objs += wdm.compile([wdm.ROOT / "toolchain/wdm/ksguids.c"], dout, sdk)
         sysf = wdm.link(name, objs, dout)
         (out / f"{name}.sys").write_bytes(sysf.read_bytes())
         ours, theirs = imports(out / f"{name}.sys"), imports(src / "free" / rel)

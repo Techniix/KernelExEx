@@ -233,7 +233,7 @@ LAYOUT = {
     "drivers/usbwdm/usbcom/usbcomp.inf": "usbwdm:usbcom/USBCOMP.INF",
     "drivers/usbwdm/usbcom/USBCOMV.VXD": "usbwdm:usbcom/USBCOMV.VXD",
     "drivers/usbwdm/usbmidi/usbmidi.inf": "usbwdm:usbmidi/usbmidi.inf",
-    "drivers/usbwdm/usbmidi/usbmidi.sys": "usbwdm:usbmidi/usbmidi.sys",
+    "drivers/usbwdm/usbmidi/usbmidi.sys": "usbwdmsrc:usbmidi.sys",
     "drivers/usbwdm/usbprn/usbprn.inf": "usbwdm:usbprn/USBPRN.INF",
     "drivers/usbwdm/usbprn/USBPRN.SYS": "usbwdm:usbprn/USBPRN.SYS",
     "drivers/usbwdm/usbprn/USBPRNMN.DLL": "usbwdm:usbprn/USBPRNMN.DLL",
