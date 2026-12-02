@@ -315,6 +315,15 @@ Rules and procedures are in `CLAUDE.md`; this file is facts.
 - kexrt KEXRT_TRACE=1 (environment): waits over 5 s in kexrt's locks, condition
   variables and keyed events go to C:\KEXRT.LOG with the stack's code addresses.
 
+- API logging (build_core.py --apihook: core with _ENABLE_APIHOOK and KernelEx's own
+  ApiLog as kexApiHook.dll; apptest KEXAPIHOOK=1). Turned on per program with
+  AppSettings\Flags = 8 (LDR_HOOK_APIS); an exact-path Flags entry hides a wildcard
+  Configs entry for the same program, so give both. With it, Mypal ends in fatal
+  exception 0E in VWIN32 (2026-12-02), as the msvcrt-in-an-API-library case did: the
+  logger itself (TLS, heap, file writes inside hooked calls) is the first suspect.
+  Not yet a usable Mypal tool; once in two boots with this core the guest stopped at
+  boot with exception 0D in a VxD.
+
 ## Toolchain facts
 
 - Our VxDs: mingw + toolchain/vxd/le_link.py (LE) + check_vxd.py. WDM drivers:

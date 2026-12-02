@@ -75,9 +75,12 @@ KNOWN = """REGEDIT4
 [HKEY_LOCAL_MACHINE\\Software\\KernelEx\\AppSettings\\Configs]
 "*\\\\DLLLOAD.EXE"="WINXP"
 """ + ("""
+[HKEY_LOCAL_MACHINE\\Software\\KernelEx\\AppSettings\\Configs]
+"C:\\\\MYPAL\\\\MYPAL.EXE"="WINXP"
+
 [HKEY_LOCAL_MACHINE\\Software\\KernelEx\\AppSettings\\Flags]
 "C:\\\\MYPAL\\\\MYPAL.EXE"=dword:00000008
-""" if APIHOOK else "")
+""" if APIHOOK else "")   # an exact path's Flags entry hides the wildcard Configs entry: both given
 
 
 def fetch(name):
