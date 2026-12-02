@@ -18,7 +18,7 @@ touchpad), earlier Dell Vostro 1440, Dell Latitude E6410 notes, MSI 848P Neo2-V.
 | Component | Files | State |
 |---|---|---|
 | KernelEx core 4.5.2 + API extensions, compatibility modes | core/, apilibs/, vxd/ | B I(1) |
-| Vista/7 API additions | kexrt.dll | B I |
+| Vista/7 API additions (+ MSVCRT _s, GetAdaptersAddresses, NetShareEnum, WSASendMsg for VLC 3) | kexrt.dll | B I; E (apptest: 7-Zip 26.06, VLC 3.0.24, 2026-12-01) |
 | Unicode layer (MSLU replacement) | kexuni.dll | B I |
 | More than 1 GB / up to 2 GB / up to ~3.5 GB RAM | KEXMEM, kexpatch /mem (PATCHMEM method, R. Loew) | B I(26-27) E (QEMU 2048/3072/3560 MB) |
 | Swap file in RAM above the limit (RAM disk Z:) | KEXRAM.VXD | B I(28) |
@@ -103,7 +103,7 @@ touchpad), earlier Dell Vostro 1440, Dell Latitude E6410 notes, MSI 848P Neo2-V.
 | Component | Files | State |
 |---|---|---|
 | Mouse integration (vmmouse) | kexvmm.exe, KEXVMM.VXD | B I |
-| Guest agent: clipboard, files, programs, Send To | kexguest.exe, tools/kexguest_host.py | B I(43) E (tests/vm/guesttest.py) |
+| Guest agent: clipboard, files, programs, Send To, window text, end programs | kexguest.exe, tools/kexguest_host.py | B I(43; W/Q requests: next build) E (tests/vm/guesttest.py, apptest.py) |
 
 ## Laptop and power
 
@@ -112,15 +112,23 @@ touchpad), earlier Dell Vostro 1440, Dell Latitude E6410 notes, MSI 848P Neo2-V.
 | Battery, AC adapter, lid (ACPICA, legacy mode) | KEXACPI.VXD | B I(22) |
 | Chipset INFs (ICH2-ICH10, 845-P45, 5 series) | kexchip.inf etc. | B I(6, 30) E |
 
+## Applications checked
+
+| Program | State |
+|---|---|
+| 7-Zip 26.06 (installer, 7z, 7zG, 7zFM) | E (apptest, 2026-12-01; WINXP mode via settings.reg) |
+| VLC 3.0.24 (Qt UI, audio decode, H.264 + DirectDraw) | E (apptest on core2duo, 2026-12-01); no audio device in the VM; needs SSE2 |
+
 ## Planned, not started
 
 Sound Blaster emulation for DOS games; NTFS/ext2 read; SMB2/3 client; Bluetooth; USB 3
 (xHCI98 as a component); Intel Wi-Fi (iwn/iwm); root certificate updater; RetroZilla;
-SDL runtimes; command-line tools (7z, curl...); virtual CD; software MIDI; screen
+SDL runtimes; command-line tools (curl...); virtual CD; software MIDI; screen
 capture; UEFI GOP framebuffer; developer SDK; update service.
 
 ## Test tools
 
 tests/bench/drvtest.py (driver cases), tests/vm/guestvm.py + guesttest.py (agent-driven
-VM), tests/display/vesatest.py (D3DTEST), tests/storage/*, tests/touch/*, tests/power/
+VM), tests/vm/kexbase.py + apptest.py (applications on installed KernelExEx), tools/appcheck.py
+(missing imports of a program), tests/display/vesatest.py (D3DTEST), tests/storage/*, tests/touch/*, tests/power/
 idletest.py, tests/usb/qemu-usb-audio-hs.patch, tests/display/ilk-vga.patch.

@@ -385,9 +385,17 @@ void kexrt_fls_thread_exit(void)
 
 /* ---------------- table (sorted by strcmp) ---------------- */
 
+/* misc_api.c */
+BOOL WINAPI k_CheckRemoteDebuggerPresent(HANDLE process, PBOOL present);
+BOOL WINAPI k_GetCurrentConsoleFont(HANDLE out, BOOL maximum, void *info);
+int WINAPI k_GetGeoInfoW(LONG id, DWORD type, LPWSTR data, int len, WORD lang);
+BOOL WINAPI k_GetThreadGroupAffinity(HANDLE thread, void *ga);
+LONG WINAPI k_GetUserGeoID(DWORD geoclass);
+
 const kexrt_api kexrt_kernel32_apis[] = {
 	{ "AcquireSRWLockExclusive", (unsigned long)k_AcquireSRWLockExclusive },
 	{ "AcquireSRWLockShared", (unsigned long)k_AcquireSRWLockShared },
+	{ "CheckRemoteDebuggerPresent", (unsigned long)k_CheckRemoteDebuggerPresent },
 	{ "CreateEventExA", (unsigned long)k_CreateEventExA },
 	{ "CreateEventExW", (unsigned long)k_CreateEventExW },
 	{ "CreateMutexExA", (unsigned long)k_CreateMutexExA },
@@ -399,9 +407,13 @@ const kexrt_api kexrt_kernel32_apis[] = {
 	{ "FlsGetValue", (unsigned long)k_FlsGetValue },
 	{ "FlsSetValue", (unsigned long)k_FlsSetValue },
 	{ "FlushProcessWriteBuffers", (unsigned long)k_FlushProcessWriteBuffers },
+	{ "GetCurrentConsoleFont", (unsigned long)k_GetCurrentConsoleFont },
 	{ "GetCurrentProcessorNumber", (unsigned long)k_GetCurrentProcessorNumber },
+	{ "GetGeoInfoW", (unsigned long)k_GetGeoInfoW },
 	{ "GetSystemTimePreciseAsFileTime", (unsigned long)k_GetSystemTimePreciseAsFileTime },
+	{ "GetThreadGroupAffinity", (unsigned long)k_GetThreadGroupAffinity },
 	{ "GetTickCount64", (unsigned long)k_GetTickCount64 },
+	{ "GetUserGeoID", (unsigned long)k_GetUserGeoID },
 	{ "InitOnceBeginInitialize", (unsigned long)k_InitOnceBeginInitialize },
 	{ "InitOnceComplete", (unsigned long)k_InitOnceComplete },
 	{ "InitOnceExecuteOnce", (unsigned long)k_InitOnceExecuteOnce },

@@ -52,7 +52,11 @@ class GuestVM:
                 subprocess.run(["mdel", "-i", self.img, f"::/WINDOWS/INF/{n}"], capture_output=True)
         self.wizards = wizards or bool(drivers)
         for local, guest in (files or {}).items():
-            mt("mcopy", "-o", "-i", self.img, local, "::/" + guest.replace("C:\\", "").replace("\\", "/"))
+            dest = "::/" + guest.replace("C:\\", "").replace("\\", "/")
+            if Path(local).is_dir():   # a folder: copied as guest path's parent/<folder name>
+                mt("mcopy", "-s", "-o", "-i", self.img, local, dest)
+            else:
+                mt("mcopy", "-o", "-i", self.img, local, dest)
         keys = {"KexGuest": "C:\\WINDOWS\\KEXGUEST.EXE"}
         keys.update(run or {})
         reg = b"REGEDIT4\r\n\r\n[HKEY_LOCAL_MACHINE\\Software\\Microsoft\\Windows\\CurrentVersion\\Run]\r\n"
@@ -129,6 +133,15 @@ class GuestVM:
                 self.agent = None
                 time.sleep(5)
         raise TimeoutError("kexguest did not answer")
+
+    def screenshot(self, png):
+        """the guest screen as a PNG on the host"""
+        ppm = f"{self.work}/shot.ppm"
+        self.vm.cmd(f"screendump {ppm}")
+        time.sleep(1)
+        from PIL import Image
+        Image.open(ppm).save(png)
+        return png
 
     def restart(self):
         """restart Windows through the agent and wait for it to answer again"""

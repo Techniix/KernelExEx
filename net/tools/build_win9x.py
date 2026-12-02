@@ -39,7 +39,7 @@ MODULES = {
     "kexrt": {
         "base": "0x66C00000",
         "sources": [NET / "kexrt/src" / f for f in
-                    ("sync_core.c", "inet.c", "kernel32_api.c", "ws2_api.c", "apilib.c")],
+                    ("sync_core.c", "inet.c", "kernel32_api.c", "ws2_api.c", "misc_api.c", "apilib.c")],
         "defines": [],
         "libs": ["kernel32", "msvcrt"],
         "kill_at": False,

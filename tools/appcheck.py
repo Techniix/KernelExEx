@@ -1,0 +1,133 @@
+#!/usr/bin/env python3
+"""appcheck.py: which Windows functions an application imports that neither Windows 98 SE
+nor KernelExEx provides. The first step of getting a program running: the list says
+what KernelExEx's API libraries still lack for it.
+
+usage: appcheck.py DIR_OR_FILES...   (every .exe/.dll found; DLLs the application ships
+       itself count as present)
+Sources: net/tools/exports/win98se (98 SE's own export tables), docs/api.json (what
+KernelExEx adds or replaces), and the DLLs KernelExEx ships whole (kexrt, kexuni...).
+"""
+import json
+import os
+import struct
+import sys
+from collections import defaultdict
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def pe_imports(path):
+    d = open(path, "rb").read()
+    if d[:2] != b"MZ":
+        return None
+    pe = struct.unpack_from("<I", d, 0x3C)[0]
+    if d[pe:pe + 4] != b"PE\0\0":
+        return None
+    nsec = struct.unpack_from("<H", d, pe + 6)[0]
+    opt = pe + 24
+    magic = struct.unpack_from("<H", d, opt)[0]
+    dd = opt + (96 if magic == 0x10B else 112)
+    secs = []
+    so = opt + struct.unpack_from("<H", d, pe + 20)[0]
+    for i in range(nsec):
+        va, vs, raw, rs = struct.unpack_from("<IIII", d, so + i * 40 + 8)[0:4] if False else (
+            struct.unpack_from("<I", d, so + i * 40 + 12)[0], struct.unpack_from("<I", d, so + i * 40 + 8)[0],
+            struct.unpack_from("<I", d, so + i * 40 + 20)[0], struct.unpack_from("<I", d, so + i * 40 + 16)[0])
+        secs.append((va, vs, raw, rs))
+
+    def off(rva):
+        for va, vs, raw, rs in secs:
+            if va <= rva < va + max(vs, rs):
+                return rva - va + raw
+        return None
+
+    def cstr(o):
+        return d[o:d.index(b"\0", o)].decode("latin-1")
+
+    out = defaultdict(set)
+    for idx, ord_size in ((1, 4 if magic == 0x10B else 8), (13, None)):   # imports, delay imports
+        rva, size = struct.unpack_from("<II", d, dd + idx * 8)
+        if not rva:
+            continue
+        o = off(rva)
+        if o is None:
+            continue
+        while True:
+            if idx == 1:
+                oft, _, _, name, ft = struct.unpack_from("<IIIII", d, o)
+                if not name:
+                    break
+                o += 20
+            else:
+                attrs, name, _, _, oft, _, _, _ = struct.unpack_from("<IIIIIIII", d, o)
+                if not name:
+                    break
+                o += 32
+                if not attrs & 1:   # old VA-based delay descriptors: skip
+                    continue
+                ft = oft
+            dll = cstr(off(name)).upper()
+            t = off(oft or ft)
+            psize = 4 if magic == 0x10B else 8
+            while t is not None:
+                v = struct.unpack_from("<Q" if psize == 8 else "<I", d, t)[0]
+                if not v:
+                    break
+                if v >> (psize * 8 - 1):
+                    out[dll].add(f"#{v & 0xFFFF}")
+                else:
+                    out[dll].add(cstr(off(v) + 2))
+                t += psize
+    return out
+
+
+def known():
+    have = defaultdict(set)
+    for f in (ROOT / "net/tools/exports/win98se").glob("*.txt"):
+        have[f.name[:-4].upper()] |= set(f.read_text().split())
+    api = json.load(open(ROOT / "docs/api.json"))
+    for dll, info in api["dlls"].items():
+        have[dll.upper()] |= {fn["name"] for fn in info["functions"]}
+    return have
+
+
+def main():
+    files = []
+    for a in sys.argv[1:]:
+        p = Path(a)
+        files += [q for q in p.rglob("*") if q.suffix.lower() in (".exe", ".dll")] if p.is_dir() else [p]
+    shipped = {f.name.upper() for f in files}
+    have = known()
+    missing = defaultdict(lambda: defaultdict(set))   # dll -> function -> users
+    unknown_dlls = defaultdict(set)
+    for f in files:
+        imp = pe_imports(f)
+        if not imp:
+            continue
+        for dll, fns in imp.items():
+            if dll in shipped:
+                continue
+            if dll.startswith("API-MS-WIN") or dll.startswith("EXT-MS-WIN"):
+                unknown_dlls[dll].add(f.name)
+                continue
+            if dll not in have:
+                unknown_dlls[dll].add(f.name)
+                continue
+            for fn in fns:
+                if fn not in have[dll] and not fn.startswith("#"):
+                    missing[dll][fn].add(f.name)
+    for dll in sorted(unknown_dlls):
+        print(f"DLL not on 98 SE / KernelExEx: {dll} (used by {', '.join(sorted(unknown_dlls[dll])[:4])})")
+    n = 0
+    for dll in sorted(missing):
+        for fn in sorted(missing[dll]):
+            users = sorted(missing[dll][fn])
+            print(f"{dll}!{fn}  ({len(users)}: {', '.join(users[:3])}{'...' if len(users) > 3 else ''})")
+            n += 1
+    print(f"{n} missing functions, {len(unknown_dlls)} unknown DLLs, {len(files)} files")
+
+
+if __name__ == "__main__":
+    main()

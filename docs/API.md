@@ -14,16 +14,18 @@ Kinds:
 
 | DLL | added | replaced | stub | MSLU | provided by |
 |---|---|---|---|---|---|
-| ADVAPI32.DLL | 12 | 61 | 35 | 14 | kexbasen, kexbases, kextls |
+| ADVAPI32.DLL | 15 | 61 | 35 | 14 | kexbasen, kexbases, kextls |
 | BCRYPT.DLL | 10 | 0 | 0 | 0 | bcrypt.dll |
 | COMCTL32.DLL | 0 | 1 | 0 | 0 | kexbases |
 | COMDLG32.DLL | 2 | 4 | 0 | 7 | kexbasen, kexbases |
 | CRYPTUI.DLL | 1 | 0 | 0 | 0 | kexbasen |
 | GDI32.DLL | 11 | 32 | 6 | 26 | kexbasen, kexbases |
-| KERNEL32.DLL | 97 | 104 | 10 | 71 | kexbasen, kexbases, kexrt |
+| IPHLPAPI.DLL | 1 | 0 | 0 | 0 | kexrt |
+| KERNEL32.DLL | 102 | 104 | 10 | 71 | kexbasen, kexbases, kexrt |
 | KEXTLS.DLL | 21 | 0 | 0 | 0 | kextls.dll |
 | MSIMG32.DLL | 5 | 0 | 0 | 0 | msimg32.dll |
-| MSVCRT.DLL | 1 | 0 | 0 | 0 | kextls |
+| MSVCRT.DLL | 9 | 0 | 0 | 0 | kexrt, kextls |
+| NETAPI32.DLL | 2 | 0 | 0 | 0 | kexrt |
 | OLE32.DLL | 1 | 0 | 0 | 0 | kexbasen |
 | PDH.DLL | 71 | 0 | 0 | 0 | pdh.dll |
 | PSAPI.DLL | 17 | 0 | 0 | 0 | psapi.dll |
@@ -37,12 +39,12 @@ Kinds:
 | WINHTTP.DLL | 19 | 0 | 0 | 0 | winhttp.dll |
 | WINMM.DLL | 0 | 2 | 0 | 0 | kexbasen |
 | WINSPOOL.DRV | 2 | 1 | 4 | 24 | kexbasen |
-| WS2_32.DLL | 8 | 1 | 0 | 0 | kexbasen, kexrt |
+| WS2_32.DLL | 9 | 1 | 0 | 0 | kexbasen, kexrt |
 | WTSAPI32.DLL | 20 | 0 | 0 | 0 | wtsapi32.dll |
 
 ## ADVAPI32.DLL
 
-**new** (12): `CheckTokenMembership`, `CreateRestrictedToken`, `CreateWellKnownSid`, `LsaClose`, `LsaNtStatusToWinError`, `LsaOpenPolicy`, `LsaRetrievePrivateData`, `LsaStorePrivateData`, `RegDisablePredefinedCache`, `RegOpenCurrentUser`, `SystemFunction036`, `TraceMessage`
+**new** (15): `CheckTokenMembership`, `CreateRestrictedToken`, `CreateWellKnownSid`, `LsaAddAccountRights`, `LsaClose`, `LsaEnumerateAccountRights`, `LsaNtStatusToWinError`, `LsaOpenPolicy`, `LsaRemoveAccountRights`, `LsaRetrievePrivateData`, `LsaStorePrivateData`, `RegDisablePredefinedCache`, `RegOpenCurrentUser`, `SystemFunction036`, `TraceMessage`
 
 **replaced** (61): `AccessCheck`, `AddAccessAllowedAce`, `AdjustTokenPrivileges`, `AllocateAndInitializeSid`, `CopySid`, `DeleteAce`, `DuplicateToken`, `DuplicateTokenEx`, `EqualPrefixSid`, `EqualSid`, `FreeSid`, `GetAce`, `GetFileSecurityA`, `GetFileSecurityW`, `GetLengthSid`, `GetNamedSecurityInfoA`, `GetNamedSecurityInfoW`, `GetSecurityDescriptorControl`, `GetSecurityDescriptorDacl`, `GetSecurityDescriptorGroup`, `GetSecurityDescriptorLength`, `GetSecurityDescriptorOwner`, `GetSecurityDescriptorSacl`, `GetSidIdentifierAuthority`, `GetSidLengthRequired`, `GetSidSubAuthority`, `GetSidSubAuthorityCount`, `GetTokenInformation`, `ImpersonateSelf`, `InitializeAcl`, `InitializeSecurityDescriptor`, `InitializeSid`, `IsValidSecurityDescriptor`, `IsValidSid`, `LookupAccountSidA`, `LookupAccountSidW`, `LookupPrivilegeValueA`, `LookupPrivilegeValueW`, `MakeSelfRelativeSD`, `OpenProcessToken`, `OpenThreadToken`, `PrivilegeCheck`, `RegCreateKeyExW`, `RegCreateKeyW`, `RegDeleteKeyW`, `RegEnumValueW`, `RegGetKeySecurity`, `RegOpenKeyExW`, `RegOpenKeyW`, `RegQueryValueExW`, `RegSetValueExA`, `RegSetValueExW`, `RevertToSelf`, `SetFileSecurityA`, `SetFileSecurityW`, `SetKernelObjectSecurity`, `SetSecurityDescriptorDacl`, `SetSecurityDescriptorGroup`, `SetSecurityDescriptorOwner`, `SetSecurityDescriptorSacl`, `SetThreadToken`
 
@@ -88,9 +90,14 @@ net/bcrypt: CNG subset: RNG, MD5, SHA-1, SHA-2, HMAC
 **mslu** (26): `CopyEnhMetaFileW`, `CopyMetaFileW`, `CreateColorSpaceW`, `CreateDCW`, `CreateEnhMetaFileW`, `CreateFontIndirectW`, `CreateFontW`, `CreateICW`, `CreateMetaFileW`, `CreateScalableFontResourceW`, `EnumICMProfilesW`, `GetCharacterPlacementW`, `GetEnhMetaFileDescriptionW`, `GetEnhMetaFileW`, `GetICMProfileW`, `GetKerningPairsW`, `GetLogColorSpaceW`, `GetMetaFileW`, `GetOutlineTextMetricsW`, `GetTextExtentExPointW`, `GetTextFaceW`, `GetTextMetricsW`, `ResetDCW`, `SetICMProfileW`, `StartDocW`, `UpdateICMRegKeyW`
 
 
+## IPHLPAPI.DLL
+
+**new** (1): `GetAdaptersAddresses`
+
+
 ## KERNEL32.DLL
 
-**new** (97): `AcquireSRWLockExclusive`, `AcquireSRWLockShared`, `AssignProcessToJobObject`, `CancelTimerQueueTimer`, `ChangeTimerQueueTimer`, `CreateEventExA`, `CreateEventExW`, `CreateFiberEx`, `CreateJobObjectA`, `CreateJobObjectW`, `CreateMutexExA`, `CreateMutexExW`, `CreateSemaphoreExA`, `CreateSemaphoreExW`, `CreateTimerQueue`, `CreateTimerQueueTimer`, `DecodePointer`, `DecodeSystemPointer`, `DelayLoadFailureHook`, `DeleteTimerQueue`, `DeleteTimerQueueEx`, `DeleteTimerQueueTimer`, `EncodePointer`, `EncodeSystemPointer`, `EnumUILanguagesA`, `EnumUILanguagesW`, `FlsAlloc`, `FlsFree`, `FlsGetValue`, `FlsSetValue`, `FlushProcessWriteBuffers`, `GetConsoleWindow`, `GetCurrentProcessorNumber`, `GetFileSizeEx`, `GetModuleHandleExA`, `GetModuleHandleExW`, `GetNativeSystemInfo`, `GetProcessId`, `GetSystemDefaultUILanguage`, `GetSystemTimePreciseAsFileTime`, `GetSystemWindowsDirectoryA`, `GetSystemWindowsDirectoryW`, `GetTickCount64`, `GetUserDefaultUILanguage`, `GetVolumePathNameA`, `GetVolumePathNameW`, `GlobalMemoryStatusEx`, `InitializeConditionVariable`, `InitializeCriticalSectionEx`, `InitializeSRWLock`, `InitOnceBeginInitialize`, `InitOnceComplete`, `InitOnceExecuteOnce`, `InitOnceInitialize`, `InterlockedCompareExchange64`, `IsProcessInJob`, `IsWow64Process`, `KEXVersion`, `Module32FirstW`, `Module32NextW`, `MoveFileWithProgressA`, `MoveFileWithProgressW`, `OpenJobObjectA`, `OpenJobObjectW`, `OpenThread`, `Process32FirstW`, `Process32NextW`, `ProcessIdToSessionId`, `QueryInformationJobObject`, `QueryUnbiasedInterruptTime`, `QueueUserWorkItem`, `RegisterWaitForSingleObject`, `RegisterWaitForSingleObjectEx`, `ReleaseSRWLockExclusive`, `ReleaseSRWLockShared`, `RestoreLastError`, `RtlCaptureContext`, `SetDllDirectoryA`, `SetDllDirectoryW`, `SetFilePointerEx`, `SetInformationJobObject`, `SetThreadUILanguage`, `SetTimerQueueTimer`, `SleepConditionVariableCS`, `SleepConditionVariableSRW`, `TerminateJobObject`, `TryAcquireSRWLockExclusive`, `TryAcquireSRWLockShared`, `TzSpecificLocalTimeToSystemTime`, `UnregisterWait`, `UnregisterWaitEx`, `VerifyVersionInfoA`, `VerifyVersionInfoW`, `VerSetConditionMask`, `WakeAllConditionVariable`, `WakeConditionVariable`, `WTSGetActiveConsoleSessionId`
+**new** (102): `AcquireSRWLockExclusive`, `AcquireSRWLockShared`, `AssignProcessToJobObject`, `CancelTimerQueueTimer`, `ChangeTimerQueueTimer`, `CheckRemoteDebuggerPresent`, `CreateEventExA`, `CreateEventExW`, `CreateFiberEx`, `CreateJobObjectA`, `CreateJobObjectW`, `CreateMutexExA`, `CreateMutexExW`, `CreateSemaphoreExA`, `CreateSemaphoreExW`, `CreateTimerQueue`, `CreateTimerQueueTimer`, `DecodePointer`, `DecodeSystemPointer`, `DelayLoadFailureHook`, `DeleteTimerQueue`, `DeleteTimerQueueEx`, `DeleteTimerQueueTimer`, `EncodePointer`, `EncodeSystemPointer`, `EnumUILanguagesA`, `EnumUILanguagesW`, `FlsAlloc`, `FlsFree`, `FlsGetValue`, `FlsSetValue`, `FlushProcessWriteBuffers`, `GetConsoleWindow`, `GetCurrentConsoleFont`, `GetCurrentProcessorNumber`, `GetFileSizeEx`, `GetGeoInfoW`, `GetModuleHandleExA`, `GetModuleHandleExW`, `GetNativeSystemInfo`, `GetProcessId`, `GetSystemDefaultUILanguage`, `GetSystemTimePreciseAsFileTime`, `GetSystemWindowsDirectoryA`, `GetSystemWindowsDirectoryW`, `GetThreadGroupAffinity`, `GetTickCount64`, `GetUserDefaultUILanguage`, `GetUserGeoID`, `GetVolumePathNameA`, `GetVolumePathNameW`, `GlobalMemoryStatusEx`, `InitializeConditionVariable`, `InitializeCriticalSectionEx`, `InitializeSRWLock`, `InitOnceBeginInitialize`, `InitOnceComplete`, `InitOnceExecuteOnce`, `InitOnceInitialize`, `InterlockedCompareExchange64`, `IsProcessInJob`, `IsWow64Process`, `KEXVersion`, `Module32FirstW`, `Module32NextW`, `MoveFileWithProgressA`, `MoveFileWithProgressW`, `OpenJobObjectA`, `OpenJobObjectW`, `OpenThread`, `Process32FirstW`, `Process32NextW`, `ProcessIdToSessionId`, `QueryInformationJobObject`, `QueryUnbiasedInterruptTime`, `QueueUserWorkItem`, `RegisterWaitForSingleObject`, `RegisterWaitForSingleObjectEx`, `ReleaseSRWLockExclusive`, `ReleaseSRWLockShared`, `RestoreLastError`, `RtlCaptureContext`, `SetDllDirectoryA`, `SetDllDirectoryW`, `SetFilePointerEx`, `SetInformationJobObject`, `SetThreadUILanguage`, `SetTimerQueueTimer`, `SleepConditionVariableCS`, `SleepConditionVariableSRW`, `TerminateJobObject`, `TryAcquireSRWLockExclusive`, `TryAcquireSRWLockShared`, `TzSpecificLocalTimeToSystemTime`, `UnregisterWait`, `UnregisterWaitEx`, `VerifyVersionInfoA`, `VerifyVersionInfoW`, `VerSetConditionMask`, `WakeAllConditionVariable`, `WakeConditionVariable`, `WTSGetActiveConsoleSessionId`
 
 **replaced** (104): `AddAtomW`, `CompareStringW`, `CopyFileExA`, `CopyFileExW`, `CopyFileW`, `CreateDirectoryExW`, `CreateDirectoryW`, `CreateFileA`, `CreateFileW`, `CreateIoCompletionPort`, `CreateThread`, `DefineDosDeviceW`, `DeleteCriticalSection`, `DeleteFileW`, `EnterCriticalSection`, `ExitProcess`, `FindAtomW`, `FindFirstChangeNotificationW`, `FindFirstFileExA`, `FindFirstFileExW`, `FindFirstFileW`, `FindNextFileW`, `FindResourceExW`, `FindResourceW`, `FoldStringA`, `FoldStringW`, `FreeEnvironmentStringsW`, `GetAtomNameW`, `GetCurrentDirectoryW`, `GetDefaultCommConfigW`, `GetDiskFreeSpaceA`, `GetDiskFreeSpaceExA`, `GetDiskFreeSpaceExW`, `GetDiskFreeSpaceW`, `GetEnvironmentStringsW`, `GetFileAttributesExW`, `GetFileAttributesW`, `GetFullPathNameW`, `GetLocaleInfoW`, `GetLongPathNameW`, `GetModuleFileNameW`, `GetModuleHandleW`, `GetQueuedCompletionStatus`, `GetShortPathNameW`, `GetStartupInfoW`, `GetStringTypeExW`, `GetStringTypeW`, `GetSystemDirectoryW`, `GetTempFileNameA`, `GetTempFileNameW`, `GetTempPathW`, `GetVersion`, `GetVersionExA`, `GetVersionExW`, `GetWindowsDirectoryW`, `GlobalAddAtomW`, `GlobalFindAtomW`, `GlobalGetAtomNameW`, `GlobalLock`, `GlobalUnlock`, `HeapAlloc`, `HeapCreate`, `HeapDestroy`, `HeapFree`, `HeapLock`, `HeapReAlloc`, `HeapSize`, `HeapUnlock`, `InitializeCriticalSectionAndSpinCount`, `IsProcessorFeaturePresent`, `LCMapStringW`, `LoadLibraryExW`, `LoadLibraryW`, `LockFileEx`, `lstrcmpiW`, `lstrcmpW`, `lstrcpynW`, `MapViewOfFile`, `MapViewOfFileEx`, `MoveFileExA`, `MoveFileExW`, `MoveFileW`, `MultiByteToWideChar`, `OutputDebugStringW`, `PostQueuedCompletionStatus`, `ReadConsoleInputW`, `ReadFile`, `RemoveDirectoryW`, `SearchPathW`, `SetConsoleTitleW`, `SetCurrentDirectoryW`, `SetFileAttributesW`, `SystemTimeToTzSpecificLocalTime`, `TlsAlloc`, `TlsFree`, `TlsGetValue`, `TlsSetValue`, `TryEnterCriticalSection`, `UnlockFileEx`, `VerLanguageNameW`, `VirtualAllocEx`, `VirtualFreeEx`, `WideCharToMultiByte`, `WriteFile`
 
@@ -115,7 +122,12 @@ auxiliary/msimg32
 
 ## MSVCRT.DLL
 
-**new** (1): `rand_s`
+**new** (9): `_vsnprintf_s`, `_wsopen_s`, `fopen_s`, `rand_s`, `sscanf_s`, `strtok_s`, `wcscat_s`, `wcscpy_s`, `wcstombs_s`
+
+
+## NETAPI32.DLL
+
+**new** (2): `NetApiBufferFree`, `NetShareEnum`
 
 
 ## OLE32.DLL
@@ -213,7 +225,7 @@ net/winhttp: synchronous WinHTTP with TLS 1.2/1.3 (kextls)
 
 ## WS2_32.DLL
 
-**new** (8): `freeaddrinfo`, `getaddrinfo`, `getnameinfo`, `inet_ntop`, `inet_pton`, `InetNtopW`, `InetPtonW`, `WSAPoll`
+**new** (9): `freeaddrinfo`, `getaddrinfo`, `getnameinfo`, `inet_ntop`, `inet_pton`, `InetNtopW`, `InetPtonW`, `WSAPoll`, `WSASendMsg`
 
 **replaced** (1): `select`
 

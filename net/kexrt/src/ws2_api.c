@@ -13,6 +13,9 @@
 #include "inet.h"
 #include "kexrt.h"
 
+int WINAPI k_WSASendMsg(SOCKET s, LPWSAMSG msg, DWORD flags, LPDWORD sent, LPWSAOVERLAPPED ov,
+                        LPWSAOVERLAPPED_COMPLETION_ROUTINE done);  /* misc_api.c */
+
 #define AF_INET6_ 23
 #ifndef WSAEAFNOSUPPORT
 #define WSAEAFNOSUPPORT 10047
@@ -266,6 +269,7 @@ const kexrt_api kexrt_ws2_32_apis[] = {
 	{ "InetNtopW", (unsigned long)k_InetNtopW },
 	{ "InetPtonW", (unsigned long)k_InetPtonW },
 	{ "WSAPoll", (unsigned long)k_WSAPoll },
+	{ "WSASendMsg", (unsigned long)k_WSASendMsg },
 	{ "inet_ntop", (unsigned long)k_inet_ntop },
 	{ "inet_pton", (unsigned long)k_inet_pton },
 };

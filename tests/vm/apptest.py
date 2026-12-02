@@ -1,0 +1,203 @@
+#!/usr/bin/env python3
+"""apptest.py: run current applications on Windows 98 SE + KernelExEx in QEMU, through
+kexguest. Base image: tests/vm/kexbase.py's kexex-installed.img (KernelExEx installed).
+Fresh API libraries from the build directories are copied over the installed ones, so a
+fix is tested without rebuilding the image.
+
+usage: apptest.py [7zip] [vlc] [--keep] [--cpu=QEMU CPU model (default pentium2)]
+  7zip  7-Zip 26.06: silent install, 7z.exe archives and tests a file, 7zFM.exe and
+        7zG.exe start and stay running
+  vlc   VLC 3.0.24 (the win32 zip, unpacked): vlc.exe --version, then the Qt interface
+        starts and stays running, then it plays a generated WAV file to its end
+
+Downloads (checked by SHA-256) go to /home/claude/apps.
+"""
+import hashlib
+import struct
+import subprocess
+import sys
+import time
+import math
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from guestvm import GuestVM  # noqa: E402
+
+APPS = Path("/home/claude/apps")
+BASE = "/home/claude/vm/kexex-installed.img"
+STILL_RUNNING = 0xFFFFFFFD
+APP = {
+    "7zip": ("7z2606.exe", "https://github.com/ip7z/7zip/releases/download/26.06/7z2606.exe",
+             "5e38f80c3752de43887e7a99ad10668c14bf64dcc929a636510b54616ea7dec7"),
+    "vlc": ("vlc-3.0.24-win32.zip", "https://download.videolan.org/pub/videolan/vlc/3.0.24/win32/vlc-3.0.24-win32.zip",
+            "8511356afd680817f3aea624c63032d0936f3d77b2175fb36c8fc16adf9744e8"),
+}
+FRESH = {  # built file -> installed path
+    "/home/claude/build/win9x/kexrt.dll": "C:\\WINDOWS\\KernelEx\\kexrt.dll",
+    "/home/claude/build/core/kexbases.dll": "C:\\WINDOWS\\KernelEx\\kexbases.dll",
+    "/home/claude/build/core/kexbasen.dll": "C:\\WINDOWS\\KernelEx\\kexbasen.dll",
+}
+
+
+def fetch(name):
+    f, url, sha = APP[name]
+    p = APPS / f
+    if not p.exists():
+        APPS.mkdir(parents=True, exist_ok=True)
+        subprocess.run(["curl", "-sL", "-o", str(p), url], check=True)
+    if hashlib.sha256(p.read_bytes()).hexdigest() != sha:
+        sys.exit(f"{p}: SHA-256 mismatch")
+    return p
+
+
+def wav(path, seconds=3):
+    rate = 22050
+    data = b"".join(struct.pack("<h", int(8000 * math.sin(2 * math.pi * 440 * i / rate)))
+                    for i in range(rate * seconds))
+    Path(path).write_bytes(b"RIFF" + struct.pack("<I", 36 + len(data)) + b"WAVEfmt " +
+                           struct.pack("<IHHIIHH", 16, 1, 1, rate, rate * 2, 2, 16) + b"data" +
+                           struct.pack("<I", len(data)) + data)
+
+
+results = []
+
+
+def check(name, ok, detail=""):
+    results.append((name, ok))
+    print(f"{'PASS' if ok else 'FAIL'} {name}{': ' + detail if detail else ''}", flush=True)
+
+
+def crash_box(a):
+    """the text of an error or "illegal operation" box on screen, or "" """
+    w = a.windows()
+    return w if "#32770" in w else ""
+
+
+def stays_running(a, cmd, secs=20):
+    """started and still running after secs, with no error box on screen"""
+    code, _ = a.run(cmd, timeout_ms=secs * 1000)
+    box = crash_box(a)
+    if box:
+        print(box)
+    return code == STILL_RUNNING and not box, code
+
+
+SHOTS = Path("/tmp/apptest-shots")
+G = None
+
+
+def shot(name):
+    SHOTS.mkdir(exist_ok=True)
+    return G.screenshot(str(SHOTS / f"{name}.png"))
+
+
+def apply_settings(a):
+    """the repository's per-program KernelEx modes (apilibs/settings.reg), as setup imports them"""
+    a.put(str(Path(__file__).resolve().parents[2] / "apilibs/settings.reg"), "C:\\KXSET.REG")
+    a.run("C:\\WINDOWS\\REGEDIT.EXE /s C:\\KXSET.REG", timeout_ms=60000)
+
+
+def test_7zip(a):
+    a.put(str(fetch("7zip")), "C:\\7ZSETUP.EXE")
+    code, _ = a.run("C:\\7ZSETUP.EXE /S /D=C:\\7ZIP", timeout_ms=300000)
+    check("7-Zip silent install", code == 0 and "7Z.EXE" in a.ls("C:\\7ZIP").upper(), f"exit {code}")
+    a.put(__file__, "C:\\SAMPLE.TXT")
+    code, out = a.run("C:\\7ZIP\\7z.exe a C:\\T.7Z C:\\SAMPLE.TXT", capture=True, timeout_ms=120000)
+    # output captured through COMMAND.COM: its exit code is always 0 on 98, so check the text
+    check("7z.exe a (create .7z)", b"Everything is Ok" in out, f"{out[-200:]!r}")
+    code, out = a.run("C:\\7ZIP\\7z.exe t C:\\T.7Z", capture=True, timeout_ms=120000)
+    check("7z.exe t (test archive)", b"Everything is Ok" in out, f"{out[-200:]!r}")
+    code, out = a.run("C:\\7ZIP\\7z.exe a -tzip C:\\T.ZIP C:\\SAMPLE.TXT", capture=True, timeout_ms=120000)
+    check("7z.exe a -tzip", b"Everything is Ok" in out, f"{out[-200:]!r}")
+    try:
+        got = a.get("C:\\T.7Z")
+    except FileNotFoundError:
+        got = b""
+    check("archive readable on the host", got[:6] == b"7z\xbc\xaf\x27\x1c", f"{len(got)} bytes")
+    ok, code = stays_running(a, "C:\\7ZIP\\7zFM.exe")
+    check("7zFM.exe (File Manager) starts", ok, f"exit {code:#x}, {shot('7zfm')}")
+    code, _ = a.run("C:\\7ZIP\\7zG.exe a C:\\T2.7Z C:\\SAMPLE.TXT", timeout_ms=120000)  # progress window
+    check("7zG.exe (GUI) compresses and exits", code == 0 and "T2.7Z" in a.ls("C:\\").upper(), f"exit {code:#x}")
+
+
+def vlc_log(a, name):
+    try:
+        data = a.get("C:\\VLC.LOG")
+        Path(f"/tmp/apptest-{name}.log").write_bytes(data)
+        a.rm("C:\\VLC.LOG")
+        return data.decode("cp949", "replace")
+    except FileNotFoundError:
+        return ""
+
+
+def test_vlc(a):
+    d = "C:\\vlc-3.0.24"
+    v = d + "\\vlc.exe"
+    log = "--file-logging --logfile=C:\\VLC.LOG --verbose=2"
+    code, _ = a.run(f"{d}\\vlc-cache-gen.exe {d}\\plugins", timeout_ms=600000)
+    check("vlc-cache-gen (plugin cache)", code == 0 and "PLUGINS.DAT" in a.ls(d + "\\plugins").upper(), f"exit {code:#x}")
+    code, _ = a.run(f"{v} --no-qt-privacy-ask", timeout_ms=90000)
+    w = a.windows()
+    check("VLC Qt interface starts", code == STILL_RUNNING and "VLC" in w.upper() and "#32770" not in w,
+          f"exit {code:#x}, {shot('vlc-qt')}\n{w[:600]}")
+    a.kill("vlc.exe")
+    wav("/tmp/apptest-tone.wav")
+    a.put("/tmp/apptest-tone.wav", "C:\\TONE.WAV")
+    code, _ = a.run(f"{v} -I dummy --play-and-exit {log} C:\\TONE.WAV", timeout_ms=120000)
+    box = crash_box(a)
+    text = vlc_log(a, "vlc-wav")
+    check("VLC decodes a WAV to its end and exits", code == 0 and not box and 'using audio decoder module "araw"' in text,
+          f"exit {code:#x}\n{box}")
+    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "lavfi", "-i", "testsrc=size=320x240:rate=25:duration=30",
+                    "-c:v", "libx264", "-pix_fmt", "yuv420p", "-preset", "ultrafast", "/tmp/apptest-clip.mp4"], check=True)
+    a.put("/tmp/apptest-clip.mp4", "C:\\CLIP.MP4")
+    code, _ = a.run(f"{v} -I dummy --play-and-exit {log} C:\\CLIP.MP4", timeout_ms=5000)
+    img = None
+    for _ in range(60):   # the video window appears once the first picture is decoded
+        if "VLC (" in a.windows():
+            time.sleep(3)
+            img = shot("vlc-video")
+            break
+        time.sleep(2)
+    for _ in range(90):   # 30 s of video on an emulated CPU
+        if "VLC (" not in a.windows():
+            break
+        time.sleep(2)
+    box = crash_box(a)
+    a.kill("vlc.exe")
+    text = vlc_log(a, "vlc-mp4")
+    used = [l.split(" debug: ")[1] for l in text.splitlines() if 'using vout display module' in l
+            or 'using video decoder module' in l]
+    check("VLC plays an H.264 MP4 to its end (video window)",
+          not box and img and "Received first picture" in text and "EOF reached" in text,
+          f"{img}; {'; '.join(sorted(set(used)))}\n{box}")
+
+
+def main():
+    which = [x for x in sys.argv[1:] if not x.startswith("--")] or ["7zip", "vlc"]
+    files = {k: v for k, v in FRESH.items() if Path(k).exists()}
+    if "vlc" in which:
+        d = Path("/tmp/apptest-vlc")
+        if not (d / "vlc-3.0.24").exists():
+            d.mkdir(parents=True, exist_ok=True)
+            subprocess.run(["unzip", "-qo", str(fetch("vlc")), "-d", str(d)], check=True)
+        files[str(d / "vlc-3.0.24")] = "C:\\"
+    cpu = next((x.split("=", 1)[1] for x in sys.argv if x.startswith("--cpu=")), "pentium2")
+    with GuestVM("/tmp/apptest", base=BASE, files=files, keep="--keep" in sys.argv, mem=256, cpu=cpu) as g:
+        g.agent.codepage = "cp949"   # the test image is Korean Windows 98 SE
+        t0 = time.time()
+        global G
+        G = g
+        apply_settings(g.agent)
+        a = g.restart()   # KernelEx reads the per-program modes when Windows starts
+        a.codepage = "cp949"
+        for name in which:
+            {"7zip": test_7zip, "vlc": test_vlc}[name](a)
+        print(f"{time.time() - t0:.0f} s")
+    bad = [n for n, ok in results if not ok]
+    print("PASS" if not bad else "FAIL: " + ", ".join(bad))
+    sys.exit(1 if bad else 0)
+
+
+if __name__ == "__main__":
+    main()

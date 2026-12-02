@@ -367,7 +367,17 @@
      "provider": "kexbases"
     },
     {
+     "name": "LsaAddAccountRights",
+     "kind": "new",
+     "provider": "kexbases"
+    },
+    {
      "name": "LsaClose",
+     "kind": "new",
+     "provider": "kexbases"
+    },
+    {
+     "name": "LsaEnumerateAccountRights",
      "kind": "new",
      "provider": "kexbases"
     },
@@ -378,6 +388,11 @@
     },
     {
      "name": "LsaOpenPolicy",
+     "kind": "new",
+     "provider": "kexbases"
+    },
+    {
+     "name": "LsaRemoveAccountRights",
      "kind": "new",
      "provider": "kexbases"
     },
@@ -1148,6 +1163,16 @@
     }
    ]
   },
+  "IPHLPAPI.DLL": {
+   "note": "",
+   "functions": [
+    {
+     "name": "GetAdaptersAddresses",
+     "kind": "new",
+     "provider": "kexrt"
+    }
+   ]
+  },
   "KERNEL32.DLL": {
    "note": "",
    "functions": [
@@ -1195,6 +1220,11 @@
      "name": "ChangeTimerQueueTimer",
      "kind": "new",
      "provider": "kexbasen"
+    },
+    {
+     "name": "CheckRemoteDebuggerPresent",
+     "kind": "new",
+     "provider": "kexrt"
     },
     {
      "name": "CommConfigDialogW",
@@ -1607,6 +1637,11 @@
      "provider": "kexbasen"
     },
     {
+     "name": "GetCurrentConsoleFont",
+     "kind": "new",
+     "provider": "kexrt"
+    },
+    {
      "name": "GetCurrentDirectoryW",
      "kind": "replaced",
      "provider": "kexbases"
@@ -1680,6 +1715,11 @@
      "name": "GetFullPathNameW",
      "kind": "replaced",
      "provider": "kexbases"
+    },
+    {
+     "name": "GetGeoInfoW",
+     "kind": "new",
+     "provider": "kexrt"
     },
     {
      "name": "GetLocaleInfoW",
@@ -1847,6 +1887,11 @@
      "provider": "kexbases"
     },
     {
+     "name": "GetThreadGroupAffinity",
+     "kind": "new",
+     "provider": "kexrt"
+    },
+    {
      "name": "GetTickCount64",
      "kind": "new",
      "provider": "kexrt"
@@ -1860,6 +1905,11 @@
      "name": "GetUserDefaultUILanguage",
      "kind": "new",
      "provider": "kexbases"
+    },
+    {
+     "name": "GetUserGeoID",
+     "kind": "new",
+     "provider": "kexrt"
     },
     {
      "name": "GetVersion",
@@ -2707,9 +2757,64 @@
    "note": "",
    "functions": [
     {
+     "name": "_vsnprintf_s",
+     "kind": "new",
+     "provider": "kexrt"
+    },
+    {
+     "name": "_wsopen_s",
+     "kind": "new",
+     "provider": "kexrt"
+    },
+    {
+     "name": "fopen_s",
+     "kind": "new",
+     "provider": "kexrt"
+    },
+    {
      "name": "rand_s",
      "kind": "new",
      "provider": "kextls"
+    },
+    {
+     "name": "sscanf_s",
+     "kind": "new",
+     "provider": "kexrt"
+    },
+    {
+     "name": "strtok_s",
+     "kind": "new",
+     "provider": "kexrt"
+    },
+    {
+     "name": "wcscat_s",
+     "kind": "new",
+     "provider": "kexrt"
+    },
+    {
+     "name": "wcscpy_s",
+     "kind": "new",
+     "provider": "kexrt"
+    },
+    {
+     "name": "wcstombs_s",
+     "kind": "new",
+     "provider": "kexrt"
+    }
+   ]
+  },
+  "NETAPI32.DLL": {
+   "note": "",
+   "functions": [
+    {
+     "name": "NetApiBufferFree",
+     "kind": "new",
+     "provider": "kexrt"
+    },
+    {
+     "name": "NetShareEnum",
+     "kind": "new",
+     "provider": "kexrt"
     }
    ]
   },
@@ -4863,6 +4968,11 @@
     },
     {
      "name": "WSAPoll",
+     "kind": "new",
+     "provider": "kexrt"
+    },
+    {
+     "name": "WSASendMsg",
      "kind": "new",
      "provider": "kexrt"
     }

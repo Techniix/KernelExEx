@@ -51,6 +51,10 @@ REGEDIT4
 "%TEMP%\\GTAPI.DLL"="NT2K"
 ;-Windows Installer
 "%WINDIR%\\SYSTEM\\MSI.DLL"="DCFG1"
+;-7-Zip (current versions stop with "Unsupported Windows version" unless Windows reports NT)
+"*\\7Z.EXE"="WINXP"
+"*\\7ZFM.EXE"="WINXP"
+"*\\7ZG.EXE"="WINXP"
 "%WINDIR%\\SYSTEM\\MSIEXEC.EXE"="DCFG1"
 ;-Opera
 "*\\OPERA_11*_SETUP.EXE"="WINXP"

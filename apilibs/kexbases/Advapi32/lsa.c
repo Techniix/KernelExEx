@@ -70,3 +70,32 @@ DWORD WINAPI LsaStorePrivateData_new(
 	return STATUS_OBJECT_NAME_NOT_FOUND;
 }
 
+
+/* Windows 9x has no accounts and no privileges: granting or removing a right always
+ * works, and an account holds no rights (7-Zip's File Manager imports these for its
+ * large-pages option, 2026-12-01) */
+
+/* MAKE_EXPORT LsaAddAccountRights_new=LsaAddAccountRights */
+DWORD WINAPI LsaAddAccountRights_new(IN HANDLE PolicyHandle, IN PVOID AccountSid, IN PVOID UserRights,
+                                     IN ULONG CountOfRights)
+{
+	return STATUS_SUCCESS;
+}
+
+/* MAKE_EXPORT LsaRemoveAccountRights_new=LsaRemoveAccountRights */
+DWORD WINAPI LsaRemoveAccountRights_new(IN HANDLE PolicyHandle, IN PVOID AccountSid, IN BOOLEAN AllRights,
+                                        IN PVOID UserRights, IN ULONG CountOfRights)
+{
+	return STATUS_SUCCESS;
+}
+
+/* MAKE_EXPORT LsaEnumerateAccountRights_new=LsaEnumerateAccountRights */
+DWORD WINAPI LsaEnumerateAccountRights_new(IN HANDLE PolicyHandle, IN PVOID AccountSid, OUT PVOID *UserRights,
+                                           OUT PULONG CountOfRights)
+{
+	if (UserRights)
+		*UserRights = NULL;
+	if (CountOfRights)
+		*CountOfRights = 0;
+	return STATUS_OBJECT_NAME_NOT_FOUND;
+}

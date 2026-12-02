@@ -20,7 +20,7 @@ typedef struct
 	int ordinal_apis_count;
 } apilib_api_table;
 
-static apilib_api_table tables[3];
+static apilib_api_table tables[6];
 
 __declspec(dllexport) const apilib_api_table *get_api_table(void)
 {
@@ -30,7 +30,16 @@ __declspec(dllexport) const apilib_api_table *get_api_table(void)
 	tables[1].target_library = "WS2_32.DLL";
 	tables[1].named_apis = kexrt_ws2_32_apis;
 	tables[1].named_apis_count = kexrt_ws2_32_count;
-	tables[2].target_library = NULL;
+	tables[2].target_library = "MSVCRT.DLL";
+	tables[2].named_apis = kexrt_msvcrt_apis;
+	tables[2].named_apis_count = kexrt_msvcrt_count;
+	tables[3].target_library = "IPHLPAPI.DLL";
+	tables[3].named_apis = kexrt_iphlpapi_apis;
+	tables[3].named_apis_count = kexrt_iphlpapi_count;
+	tables[4].target_library = "NETAPI32.DLL";
+	tables[4].named_apis = kexrt_netapi32_apis;
+	tables[4].named_apis_count = kexrt_netapi32_count;
+	tables[5].target_library = NULL;
 	return tables;
 }
 

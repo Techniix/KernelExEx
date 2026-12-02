@@ -14,7 +14,8 @@
  *    Explorer (kexguest /send FILE) sends a file to the host;
  *  - programs: the host runs a program, optionally through COMMAND.COM with its output
  *    captured, and gets the exit code (and the output);
- *  - the host can restart or shut down Windows.
+ *  - the host can read the windows on screen as text (error boxes, crash details), end
+ *    programs (by file name) and restart or shut down Windows.
  *
  *  kexguest            run (from the Run key): COM1, or the port in
  *                      HKLM\Software\KernelEx\kexguest "Port" ("COM2", ...)
@@ -29,6 +30,7 @@
  *  Frame (both directions): 'K' 'X' type seq len[4] payload[len] crc32[4] (of type..payload).
  */
 #include <windows.h>
+#include <tlhelp32.h>
 #include <string.h>
 
 #define VERSION "kexguest 1.0"
@@ -271,6 +273,114 @@ static void run_program(BYTE seq, const BYTE *p, DWORD n)
 }
 
 /* ---------------- requests from the host ---------------- */
+/* end every process whose program file is called name ("vlc.exe" or a full path);
+ * the count goes back */
+static DWORD kill_by_name(const char *name)
+{
+	PROCESSENTRY32 pe;
+	HANDLE snap;
+	DWORD count = 0;
+	const char *want = strrchr(name, '\\') ? strrchr(name, '\\') + 1 : name;
+	snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+	if (snap == INVALID_HANDLE_VALUE)
+		return 0;
+	pe.dwSize = sizeof(pe);
+	if (Process32First(snap, &pe))
+		do
+		{
+			const char *b = strrchr(pe.szExeFile, '\\') ? strrchr(pe.szExeFile, '\\') + 1 : pe.szExeFile;
+			if (!lstrcmpiA(b, want) && pe.th32ProcessID != GetCurrentProcessId())
+			{
+				HANDLE h = OpenProcess(PROCESS_TERMINATE, FALSE, pe.th32ProcessID);
+				if (h)
+				{
+					if (TerminateProcess(h, 1))
+						count++;
+					CloseHandle(h);
+				}
+			}
+		} while (Process32Next(snap, &pe));
+	CloseHandle(snap);
+	return count;
+}
+
+/* top-level windows as text: "title" [class] then the text of each child control,
+ * one per line; error boxes (and the details of Windows' "illegal operation" box,
+ * whose edit control is filled before "Details" is pressed) can be read this way */
+typedef struct
+{
+	char *buf;
+	DWORD n, cap;
+} textbuf;
+
+static void tb_add(textbuf *t, const char *s)
+{
+	DWORD l = lstrlenA(s);
+	if (t->n + l + 1 >= t->cap)
+		return;
+	memcpy(t->buf + t->n, s, l);
+	t->n += l;
+	t->buf[t->n] = 0;
+}
+
+static BOOL CALLBACK child_text(HWND h, LPARAM lp)
+{
+	textbuf *t = (textbuf *) lp;
+	char cls[64], *txt;
+	LRESULT len = SendMessageA(h, WM_GETTEXTLENGTH, 0, 0);
+	if (len <= 0 || len > 16384)
+		return TRUE;
+	txt = (char *) alloc((DWORD) len + 1);
+	if (!txt)
+		return TRUE;
+	SendMessageA(h, WM_GETTEXT, (WPARAM) len + 1, (LPARAM) txt);
+	GetClassNameA(h, cls, sizeof(cls));
+	tb_add(t, "  [");
+	tb_add(t, cls);
+	tb_add(t, "] ");
+	tb_add(t, txt);
+	tb_add(t, "\r\n");
+	release(txt);
+	return TRUE;
+}
+
+static BOOL CALLBACK top_text(HWND h, LPARAM lp)
+{
+	textbuf *t = (textbuf *) lp;
+	char title[256], cls[64];
+	if (!IsWindowVisible(h) || h == wnd)
+		return TRUE;
+	title[0] = 0;
+	GetWindowTextA(h, title, sizeof(title));
+	GetClassNameA(h, cls, sizeof(cls));
+	if (!lstrcmpA(cls, "Progman") || !lstrcmpA(cls, "Shell_TrayWnd"))
+		return TRUE;
+	tb_add(t, "\"");
+	tb_add(t, title);
+	tb_add(t, "\" [");
+	tb_add(t, cls);
+	tb_add(t, "]\r\n");
+	EnumChildWindows(h, child_text, lp);
+	return TRUE;
+}
+
+static void list_windows(BYTE seq)
+{
+	textbuf t;
+	t.cap = 256u << 10;
+	t.n = 0;
+	t.buf = (char *) alloc(t.cap);
+	if (!t.buf)
+	{
+		send_status('w', seq, 1);
+		return;
+	}
+	t.buf[0] = 0;
+	EnumWindows(top_text, (LPARAM) &t);
+	send2('w', seq, t.buf, t.n, NULL, 0);
+	release(t.buf);
+}
+
 static void list_dir(BYTE seq, const char *dir)
 {
 	char pat[MAX_PATH], *buf;
@@ -347,6 +457,12 @@ static void handle(BYTE type, BYTE seq, BYTE *p, DWORD n)
 		break;
 	case 'D':   /* delete file */
 		send_status('d', seq, DeleteFileA((char *) p) ? 0 : 1);
+		break;
+	case 'W':   /* the windows on the screen, as text */
+		list_windows(seq);
+		break;
+	case 'Q':   /* quit programs: file name */
+		send_status('q', seq, kill_by_name((char *) p));
 		break;
 	case 'X':
 		run_program(seq, p, n);

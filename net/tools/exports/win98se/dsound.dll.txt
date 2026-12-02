@@ -1,0 +1,8 @@
+DirectSoundCaptureCreate
+DirectSoundCaptureEnumerateA
+DirectSoundCaptureEnumerateW
+DirectSoundCreate
+DirectSoundEnumerateA
+DirectSoundEnumerateW
+DllCanUnloadNow
+DllGetClassObject

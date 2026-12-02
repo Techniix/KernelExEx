@@ -182,6 +182,24 @@ Rules and procedures are in `CLAUDE.md`; this file is facts.
   after that restart.
 - QEMU user networking: gateway 10.0.2.2 answers ping.
 
+## Applications (tests/vm/apptest.py)
+
+- 7-Zip 26.06 (x86, the official installer): installs silently (`/S /D=`); 7z.exe, 7zG.exe
+  and 7zFM.exe run once KernelEx reports NT to them (settings.reg: WINXP mode for
+  7Z/7ZFM/7ZG.EXE): otherwise "Unsupported Windows version". Runs on a Pentium II (no
+  SSE needed). Needed ADVAPI32 LsaAddAccountRights (large-pages option). 2026-12-01.
+- VLC 3.0.24 (win32 zip) in default mode: vlc-cache-gen, the Qt interface, WAV and
+  H.264/MP4 (avcodec software decoding, DirectDraw output) play to the end; it tries
+  D3D11VA and DXVA2 first (no d3d11.dll / dxva2 on 98) and falls back, which costs a few
+  seconds at the start. Needs SSE2. Needed (now in kexrt): KERNEL32 CheckRemoteDebugger-
+  Present, GetUserGeoID/GetGeoInfoW, GetThreadGroupAffinity, GetCurrentConsoleFont;
+  MSVCRT _s functions; IPHLPAPI GetAdaptersAddresses; NETAPI32 NetShareEnum; WS2_32
+  WSASendMsg. Plugins that still do not load (error 127): libarchive (XmlLite + BCrypt
+  AES), libaribcam (WinSCard, Japanese pay-TV cards), libglwin32 (cause not found yet;
+  appcheck finds no missing import). The Korean image has USP10.DLL (libfreetype needs
+  it); not checked on English 98 SE. In the 256-colour bench display the DirectDraw
+  window was black in screenshots although frames were presented. 2026-12-01.
+
 ## Toolchain facts
 
 - Our VxDs: mingw + toolchain/vxd/le_link.py (LE) + check_vxd.py. WDM drivers:
@@ -233,6 +251,24 @@ Rules and procedures are in `CLAUDE.md`; this file is facts.
   GuestVM handles the start-up menu (vm/ismenu.py takes the screenshot path) and power
   cycles out of the first-start hang. Through the agent, "C:\KEXINFO.EXE /q" then get
   C:\KEXINFO.TXT gives every device's problem code in seconds: the quickest look inside.
+  Also `Agent.windows()` (request W): every visible window with its controls' text, so
+  error boxes and Windows' "illegal operation" box are read from the host;
+  `Agent.kill(exe)` (request Q) ends programs by file name; `GuestVM.screenshot(png)`.
+  Text from the guest is in its ANSI code page (`agent.codepage = "cp949"` here).
+- tests/vm/kexbase.py makes /home/claude/vm/kexex-installed.img (KernelExEx installed
+  silently by the agent; setup puts it in C:\WINDOWS\KernelEx). tests/vm/apptest.py
+  runs applications on it with fresh API libraries copied over (7zip, vlc; --cpu=...).
+- KernelEx reads the per-program modes (HKLM\Software\KernelEx\AppSettings, from
+  apilibs/settings.reg) once, when Windows starts: after importing new ones, restart.
+- `-cpu pentium2` has no SSE2: programs built for SSE2 (VLC 3, most current software)
+  crash with "illegal operation" there. `-cpu core2duo` boots the same image (first
+  start hang power-cycled as usual); the E6510's i5 has SSE4.2.
+- The bench VM has no sound card: audio outputs fail to open (VLC: "cannot create a
+  direct sound device"); the display is Cirrus 640x480 in 256 colours.
+- tools/appcheck.py DIR: the system functions an application imports that neither 98 SE
+  (net/tools/exports/win98se, export names from the Korean image, now with imm32,
+  opengl32, dsound, usp10) nor KernelExEx (docs/api.json) provide: the first step for
+  getting a program running.
 - tests/display/ilk-vga.patch: QEMU device imitating Ironlake + LVDS panel.
 - tests/display/vesatest.py --winvbe with D3DTEST=1: WINVBE + Wine9x + d3dtest.exe from the
   Run key; the result is C:\D3D9.TXT (read back render-target pixels).

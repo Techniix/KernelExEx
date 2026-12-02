@@ -44,6 +44,7 @@ class Agent:
         self.timeout = timeout
         self.seq = 0
         self.buf = b""
+        self.codepage = "cp1252"   # the guest's ANSI code page, for text it sends
         self.events = []   # unsolicited frames: ('k', clipboard) and ('t', sent file)
         if sock:
             self.s = socket.socket(socket.AF_UNIX)
@@ -168,6 +169,14 @@ class Agent:
 
     def rm(self, remote):
         return struct.unpack("<I", self._request("D", remote.encode("latin-1") + b"\0", "d"))[0] == 0
+
+    def windows(self):
+        """the guest's visible top-level windows and their controls' text"""
+        return self._request("W", b"", "w").decode(self.codepage, "replace")
+
+    def kill(self, exe):
+        """end every guest process whose program file is called exe; how many ended"""
+        return struct.unpack("<I", self._request("Q", exe.encode("latin-1") + b"\0", "q"))[0]
 
     def run(self, cmd, capture=False, timeout_ms=60000):
         """(exit code, output bytes); exit code 0xFFFFFFFD: still running at the timeout"""
