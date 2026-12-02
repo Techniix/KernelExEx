@@ -7,6 +7,7 @@ Each build links to the `main` commit it was built from. The newest build is at 
 
 | Build | Zip | Source | What's new |
 |---|---|---|---|
+| 44 | [KernelExEx-1.0.0-testbuild44.zip](KernelExEx-1.0.0-testbuild44.zip) | [7b91732](https://github.com/Techniix/KernelExEx/commit/7b91732324eeb56818a28025298b54eb1aeba523) | Wi-Fi: Atheros comes up when the wireless switch is turned on after start; 7-Zip 26.06 and VLC 3.0.24 run (new APIs in kexrt/kexbases, 7-Zip in XP mode); kexguest window reader |
 | 43 | [KernelExEx-testbuild43.zip](KernelExEx-testbuild43.zip) | [a427e7f](https://github.com/Techniix/KernelExEx/commit/a427e7ff979a64108e9b33d75b6a2a41cfdbc947) | Velocity9x accelerated Intel graphics option (E6510); Turbo Boost + CPU temperature; VM integration (kexguest) |
 | 42 | [KernelExEx-testbuild42.zip](KernelExEx-testbuild42.zip) | [efa3048](https://github.com/Techniix/KernelExEx/commit/efa3048414c10fb3d4587a9000ef2106dd83a9e0) | SpeedStep governor; kexehci fix for webcams/USB sound (plays in QEMU); Xbox One/Series pads; usbcom/absptr from source |
 | 41 | [KernelExEx-testbuild41.zip](KernelExEx-testbuild41.zip) | [34564b3](https://github.com/Techniix/KernelExEx/commit/34564b377c8ef11f7d214157f8dd19c1378c783e) | USB 2.0: webcams and USB sound (composite devices, isochronous incl. full speed behind the hub), first try; USB keyboard in DOS after Windows |
