@@ -32,12 +32,13 @@ class ApiLogParams
 public:
 	~ApiLogParams();
 	int decode_parameters(const char* lib, const char* fn, va_list ap, char* buf, int len);
+	int decode_parameters(const sstring& sign, va_list ap, char* buf, int len);
 	bool load_signatures(const char* file_name);
 	static ApiLogParams& inst();
+	const sstring& get_signature(const char* lib, const char* fn);
 
 private:
 	ApiLogParams();
-	const sstring& get_signature(const char* lib, const char* fn);
 	size_t readline(HANDLE file, char* buf, size_t size);
 
     static ApiLogParams* inst_;

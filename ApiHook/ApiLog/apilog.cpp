@@ -55,38 +55,86 @@ const bool apilog_enabled = true;
 
 HINSTANCE hInst;
 
-ThreadAddrStack::ThreadAddrStack()
+ThreadAddrStack* ThreadAddrStack::get(bool create)
 {
-	pos = 0;
-}
-
-void __stdcall ThreadAddrStack::push_ret_addr(DWORD addr)
-{
-	DBGASSERT(tlsindex != -1);
 	ThreadAddrStack* tas = (ThreadAddrStack*) TlsGetValue(tlsindex);
-	if (!tas)
+	if (!tas && create)
 	{
-		tas = new ThreadAddrStack;
+		/* zeroed pages, outside the process heap (see apilog.h); a thread's pages are
+		 * not freed when it ends: a diagnostic build only */
+		tas = (ThreadAddrStack*) VirtualAlloc(NULL, sizeof(ThreadAddrStack),
+				MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE);
+		if (!tas)
+			return NULL;
 		TlsSetValue(tlsindex, tas);
 	}
-	tas->stack[tas->pos++] = addr;
-	DBGASSERT(tas->pos < countof(tas->stack));
+	return tas;
 }
 
-DWORD __stdcall ThreadAddrStack::pop_ret_addr()
+void __stdcall ThreadAddrStack::push_ret_addr(DWORD* slot, DWORD addr)
 {
-	DBGASSERT(tlsindex != -1);
-	ThreadAddrStack* tas = (ThreadAddrStack*) TlsGetValue(tlsindex);
-	DBGASSERT(tas->pos > 0);
-	return tas->stack[--tas->pos];
+	ThreadAddrStack* tas = get(true);
+	if (!tas)
+		ExitProcess(0xE0A11000);	/* cannot keep the caller's return address */
+	/* the stack grows down: an entry at the same or a deeper slot belongs to a call
+	 * that has already been left without coming back through its stub */
+	while (tas->pos > 0 && tas->stack[tas->pos - 1].slot <= slot)
+		tas->pos--;
+	if (tas->pos >= (int) countof(tas->stack))
+		ExitProcess(0xE0A11001);	/* 1023 nested hooked calls: give up cleanly */
+	tas->stack[tas->pos].slot = slot;
+	tas->stack[tas->pos].addr = addr;
+	tas->pos++;
+}
+
+DWORD __stdcall ThreadAddrStack::pop_ret_addr(DWORD* slot)
+{
+	ThreadAddrStack* tas = get(false);
+	if (tas)
+	{
+		while (tas->pos > 0 && tas->stack[tas->pos - 1].slot < slot)
+			tas->pos--;		/* deeper calls left by an unwind */
+		if (tas->pos > 0 && tas->stack[tas->pos - 1].slot == slot)
+			return tas->stack[--tas->pos].addr;
+	}
+	ExitProcess(0xE0A11002);	/* the return address is lost: stop here, not at a random EIP */
+	return 0;
 }
 
 DWORD __stdcall ThreadAddrStack::get_level()
 {
-	DBGASSERT(tlsindex != -1);
-	ThreadAddrStack* tas = (ThreadAddrStack*) TlsGetValue(tlsindex);
-	return tas->pos;
+	ThreadAddrStack* tas = get(false);
+	return tas ? tas->pos : 0;
 }
+
+/* KernelExEx: stubs and API names come from this block. kexApiHook_register runs inside
+ * Kernel32Lock for every import of every module, before KernelEx has set up its heap for
+ * the process: allocating there (new, strdup on the process heap) is the same mistake as
+ * msvcrt in an API library (docs/WIN98.md: fatal exception 0E in VWIN32). 16 MB holds
+ * some 250,000 hooked imports; past that, imports are left unhooked. */
+static char arena[16 << 20];
+static LONG arena_used;
+
+static void* arena_alloc(size_t n)
+{
+	n = (n + 7) & ~7u;
+	LONG end = InterlockedExchangeAdd(&arena_used, (LONG) n) + (LONG) n;
+	if (end > (LONG) sizeof(arena))
+		return NULL;
+	return arena + end - n;
+}
+
+static char* arena_strdup(const char* s)
+{
+	size_t n = strlen(s) + 1;
+	char* p = (char*) arena_alloc(n);
+	if (p)
+		memcpy(p, s, n);
+	return p;
+}
+
+
+static volatile LONG signatures_loaded;
 
 
 log_stub::log_stub(const char* source, const char* target, const char* name, 
@@ -107,6 +155,7 @@ log_stub::log_stub(const char* source, const char* target, const char* name,
 	lgd.source = source;
 	lgd.target = target;
 	lgd.api_name = name;
+	lgd.sig = NULL;
 }
 
 void __stdcall log_stub::pre_log(log_data* lgd)
@@ -114,10 +163,12 @@ void __stdcall log_stub::pre_log(log_data* lgd)
 	DWORD last_err;
 	DWORD caller_addr;
 	
-	caller_addr = *((DWORD*) _AddressOfReturnAddress() + 10);
+	/* the caller's return address: above pre_log's own, lgd and the stub's pushad */
+	DWORD* slot = (DWORD*) _AddressOfReturnAddress() + 10;
+	caller_addr = *slot;
 	last_err = GetLastError();
 	
-	ThreadAddrStack::push_ret_addr(caller_addr);
+	ThreadAddrStack::push_ret_addr(slot, caller_addr);
 	
 	if (apilog_enabled)
 	{
@@ -135,7 +186,12 @@ void __stdcall log_stub::pre_log(log_data* lgd)
 
 		va_list ap = va_list((DWORD*) &lgd + 10);
 		int limit = sizeof(msg) - 1 - z;
-		int zz = ApiLogParams::inst().decode_parameters(lgd->target, lgd->api_name, ap, msg + z, limit);
+		/* the signature is looked up once per API, then kept in its stub (the map
+		 * lookup builds strings on the heap) */
+		if (!lgd->sig && signatures_loaded)
+			lgd->sig = &ApiLogParams::inst().get_signature(lgd->target, lgd->api_name);
+		int zz = lgd->sig ? ApiLogParams::inst().decode_parameters(*(const sstring*) lgd->sig,
+				ap, msg + z, limit) : 0;
 		if (zz > limit)
 			z += limit;
 		else
@@ -151,11 +207,12 @@ void __stdcall log_stub::pre_log(log_data* lgd)
 void __stdcall log_stub::post_log(log_data* lgd, DWORD retval)
 {
 	DWORD last_err;
-	DWORD& caller_addr = *((DWORD*) _AddressOfReturnAddress() + 11);
+	DWORD* slot = (DWORD*) _AddressOfReturnAddress() + 11;	/* the same slot as in pre_log */
+	DWORD& caller_addr = *slot;
 	
 	last_err = GetLastError();
 	
-	caller_addr = ThreadAddrStack::pop_ret_addr();
+	caller_addr = ThreadAddrStack::pop_ret_addr(slot);
 
 	if (apilog_enabled)
 	{
@@ -250,7 +307,8 @@ extern "C" int kexApiHook_initonce(void)
 {
 	hInst = GetCurrentModule();
 	DBGASSERT(hInst != NULL);
-	load_signature();
+	/* KernelExEx: no allocation here (Kernel32Lock, no heap yet): the signatures are
+	 * loaded in DllMain */
 	return 1;
 }
 
@@ -291,15 +349,18 @@ extern "C" PROC kexApiHook_register(const char* caller, const char* target, cons
 
 	if (HIWORD(api)) //named export
 	{
-		new_api = strdup(api);
+		new_api = arena_strdup(api);
 	}
 	else //ordinal export
 	{
 		char ord_name[32];
 		snprintf(ord_name, sizeof(ord_name), "Ordinal:%u", (unsigned) api);
-		new_api = strdup(ord_name);
+		new_api = arena_strdup(ord_name);
 	}
-	return (PROC) new log_stub(caller, target, new_api, (unsigned long) orig);
+	void* mem = new_api ? arena_alloc(sizeof(log_stub)) : NULL;
+	if (!mem)
+		return orig;	/* arena full: leave the rest unhooked */
+	return (PROC) new (mem) log_stub(caller, target, new_api, (unsigned long) orig);
 }
 
 void prologue()
@@ -334,6 +395,8 @@ BOOL APIENTRY DllMain(HINSTANCE hModule, DWORD dwReason, LPVOID lpReserved)
 		DisableThreadLibraryCalls(hModule);
 		if (!init_writer())
 			return FALSE;
+		load_signature();
+		signatures_loaded = 1;
 
 		prologue();
 	}

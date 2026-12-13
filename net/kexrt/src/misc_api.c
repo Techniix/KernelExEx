@@ -164,6 +164,96 @@ BOOL WINAPI k_GetThreadGroupAffinity(HANDLE thread, void *pga)
 	return TRUE;
 }
 
+/* GetVolumeNameForVolumeMountPoint (Windows 2000): the "\\?\Volume{GUID}\" name of the
+ * volume mounted at a path. Argument rules after Wine's kernel32/volume.c (LGPL): the path
+ * must end in a backslash (else ERROR_INVALID_NAME), a buffer under 50 characters is
+ * ERROR_FILENAME_EXCED_RANGE, a path that is not a mount point is
+ * ERROR_NOT_A_REPARSE_POINT. Windows 9x has no mount manager and no volume GUIDs, and its
+ * only mount points are drive roots, so the GUID is made from the drive letter and the
+ * volume's serial number: the same volume in the same drive always gets the same name, as
+ * on NT. Tcl 8.6 (Python 3.4's tkinter) imports it. */
+static BOOL vol_name(const char *root, char *out)
+{
+	static const char hex[] = "0123456789abcdef";
+	DWORD serial = 0;
+	char letter;
+	UINT type;
+	int i;
+	if (!root[0] || root[1] != ':' || root[2] != '\\' || root[3])
+	{
+		SetLastError(ERROR_NOT_A_REPARSE_POINT);
+		return FALSE;
+	}
+	letter = root[0] & ~0x20;
+	type = GetDriveTypeA(root);
+	if (letter < 'A' || letter > 'Z' || type == DRIVE_NO_ROOT_DIR || type == DRIVE_UNKNOWN
+			|| type == DRIVE_REMOTE)
+	{
+		SetLastError(type == DRIVE_REMOTE ? ERROR_NOT_A_REPARSE_POINT : ERROR_FILE_NOT_FOUND);
+		return FALSE;
+	}
+	if (!GetVolumeInformationA(root, NULL, 0, &serial, NULL, NULL, NULL, 0))
+		serial = 0;	/* removable drive without a medium: NT still names the volume */
+	/* {SSSSSSSS-4b45-5845-8000-0000000000LL}: serial, "KEXE", drive letter */
+	memcpy(out, "\\\\?\\Volume{00000000-4b45-5845-8000-0000000000", 46);
+	for (i = 0; i < 8; i++)
+		out[11 + i] = hex[(serial >> (28 - 4 * i)) & 15];
+	out[46] = hex[(letter >> 4) & 15];
+	out[47] = hex[letter & 15];
+	memcpy(out + 48, "}\\", 3);
+	return TRUE;
+}
+
+BOOL WINAPI k_GetVolumeNameForVolumeMountPointA(LPCSTR path, LPSTR buf, DWORD len)
+{
+	char name[51];
+	size_t n;
+	if (!path || !buf)
+	{
+		SetLastError(ERROR_INVALID_PARAMETER);
+		return FALSE;
+	}
+	n = strlen(path);
+	if (!n || path[n - 1] != '\\')
+	{
+		SetLastError(ERROR_INVALID_NAME);
+		return FALSE;
+	}
+	if (len < 50)
+	{
+		SetLastError(ERROR_FILENAME_EXCED_RANGE);
+		return FALSE;
+	}
+	if (!vol_name(path, name))
+		return FALSE;
+	memcpy(buf, name, 51);
+	return TRUE;
+}
+
+BOOL WINAPI k_GetVolumeNameForVolumeMountPointW(LPCWSTR path, LPWSTR buf, DWORD len)
+{
+	char a[MAX_PATH], name[51];
+	if (!path || !buf)
+	{
+		SetLastError(ERROR_INVALID_PARAMETER);
+		return FALSE;
+	}
+	if (!WideCharToMultiByte(CP_ACP, 0, path, -1, a, sizeof(a), NULL, NULL))
+	{
+		SetLastError(ERROR_FILENAME_EXCED_RANGE);
+		return FALSE;
+	}
+	if (!k_GetVolumeNameForVolumeMountPointA(a, name, sizeof(name)))
+		return FALSE;
+	if (len < 50)
+	{
+		SetLastError(ERROR_FILENAME_EXCED_RANGE);
+		return FALSE;
+	}
+	MultiByteToWideChar(CP_ACP, 0, name, -1, buf, (int) len);
+	return TRUE;
+}
+
 /* ---------------- MSVCRT secure functions ---------------- */
 
 static int __cdecl k__vsnprintf_s(char *buf, size_t size, size_t count, const char *fmt, va_list ap)

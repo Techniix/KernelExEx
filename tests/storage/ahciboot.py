@@ -42,7 +42,7 @@ def qemu():
         ["qemu-system-i386", "-M", "pc", "-cpu", "pentium2", "-m", "256", "-rtc", "base=localtime",
          "-device", "ahci,id=ahci,addr=05.0", "-drive", f"id=d0,file={D},format=raw,if=none",
          "-device", "ide-hd,drive=d0,bus=ahci.0", "-nic", "user,model=pcnet",
-         "-cdrom", "/home/claude/w98/ko_win98_se_oem.iso", "-boot", "c", "-vga", "cirrus", "-display", "none",
+         "-cdrom", "/home/claude/w98/win98se.iso", "-boot", "c", "-vga", "cirrus", "-display", "none",
          "-chardev", f"file,id=dbg,path={LOG},append=on", "-device", "isa-debugcon,iobase=0xe9,chardev=dbg",
          "-monitor", f"unix:{SOCK},server,nowait"],
         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)

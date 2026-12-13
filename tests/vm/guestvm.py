@@ -74,7 +74,7 @@ class GuestVM:
                 os.remove(s)
         self.args = [qemu, "-M", "pc", "-cpu", cpu, "-m", str(mem), "-rtc", "base=localtime",
                                    "-drive", f"file={self.disk},format=raw,if=ide,index=0", "-nic", "user,model=pcnet",
-                                   "-cdrom", "/home/claude/w98/ko_win98_se_oem.iso", "-boot", "c", "-vga", "cirrus",
+                                   "-cdrom", "/home/claude/w98/win98se.iso", "-boot", "c", "-vga", "cirrus",
                                    "-display", "none", "-monitor", f"unix:{self.mon},server,nowait",
                                    "-chardev", f"socket,id=kxg,path={self.kxg},server=on,wait=off",
                                    "-serial", "chardev:kxg", *extra]
@@ -127,7 +127,7 @@ class GuestVM:
             try:
                 if self.agent is None:
                     self.agent = Agent(sock=self.kxg, timeout=30)
-                    self.agent.codepage = "cp949"   # the test image is Korean Windows 98 SE
+                    self.agent.codepage = "cp1252"   # the test image is English Windows 98 SE
                 print("guest:", self.agent.ping(wait=10))
                 return self.agent
             except (TimeoutError, OSError, ConnectionError):

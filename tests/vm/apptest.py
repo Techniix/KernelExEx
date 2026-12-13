@@ -9,6 +9,13 @@ usage: apptest.py [7zip] [vlc] [--keep] [--cpu=QEMU CPU model (default pentium2)
         7zG.exe start and stay running
   vlc   VLC 3.0.24 (the win32 zip, unpacked): vlc.exe --version, then the Qt interface
         starts and stays running, then it plays a generated WAV file to its end
+  python  Python 3.4.4 (the MSI's files, unpacked on the host with msiextract: Windows 98
+        has no Windows Installer 2): python.exe runs a script that checks the version,
+        os/sys, hashlib + random (os.urandom = RtlGenRandom), threading, json, zlib,
+        sqlite3, ctypes, socket and subprocess; then tkinter (Tcl/Tk 8.6) opens a window
+  sdl2  SDL2 2.32.10 (official SDL2.dll) with tests/apps/sdl2test.c: init, a window and
+        software renderer read back, timers, events, threads, audio subsystem, joysticks
+  (npp, mypal: see test_npp, test_mypal)
 
 Downloads (checked by SHA-256) go to /home/claude/apps.
 """
@@ -35,6 +42,14 @@ APP = {
             None),
     "mypal": ("mypal-68.14.0.en-US.win32.zip",
               "https://github.com/Feodor2/Mypal68/releases/download/68.14.0b/mypal-68.14.0.en-US.win32.zip", None),
+    "python": ("python-3.4.4.msi", "https://www.python.org/ftp/python/3.4.4/python-3.4.4.msi",
+               "46c8f9f63cf02987e8bf23934b2f471e1868b24748c5bb551efcf4863b43ca6c"),
+    "sdl2": ("SDL2-2.32.10-win32-x86.zip",
+             "https://github.com/libsdl-org/SDL/releases/download/release-2.32.10/SDL2-2.32.10-win32-x86.zip",
+             "d72b0728a315ab25ad43123b89baa2ab6fd7c335a43f737213685d29fd2aa4fe"),
+    "sdl2dev": ("SDL2-devel-2.32.10-mingw.tar.gz",
+                "https://github.com/libsdl-org/SDL/releases/download/release-2.32.10/SDL2-devel-2.32.10-mingw.tar.gz",
+                "83a5d74012311edc3c0d40ea6faecbe57ad692aa033fa5dc273cc937e3938ff2"),
     "vlc": ("vlc-3.0.24-win32.zip", "https://download.videolan.org/pub/videolan/vlc/3.0.24/win32/vlc-3.0.24-win32.zip",
             "8511356afd680817f3aea624c63032d0936f3d77b2175fb36c8fc16adf9744e8"),
 }
@@ -215,7 +230,7 @@ def vlc_log(a, name):
         data = a.get("C:\\VLC.LOG")
         Path(f"/tmp/apptest-{name}.log").write_bytes(data)
         a.rm("C:\\VLC.LOG")
-        return data.decode("cp949", "replace")
+        return data.decode("cp1252", "replace")
     except FileNotFoundError:
         return ""
 
@@ -263,6 +278,129 @@ def test_vlc(a):
           f"{img}; {'; '.join(sorted(set(used)))}\n{box}")
 
 
+PYSCRIPT = r"""
+import sys, os
+out = open(r"C:\\PYTEST.TXT", "w")
+def check(name, f):
+    try:
+        r = f()
+        out.write("ok %s %s\n" % (name, r))
+    except Exception as e:
+        out.write("FAILED %s %r\n" % (name, e))
+    out.flush()
+check("version", lambda: sys.version.split()[0])
+check("platform", lambda: (sys.platform, sys.getwindowsversion()[:3], os.name))
+check("os", lambda: (len(os.listdir("C:\\")) > 0, os.getcwd(), os.environ.get("WINDIR")))
+import hashlib, random
+check("hashlib", lambda: hashlib.sha256(b"abc").hexdigest()[:16] == "ba7816bf8f01cfea" or 1 / 0)
+check("urandom", lambda: len(os.urandom(32)) == 32 or 1 / 0)
+check("random", lambda: random.SystemRandom().randint(1, 6) in range(1, 7) or 1 / 0)
+def th():
+    import threading, queue
+    q = queue.Queue()
+    ts = [threading.Thread(target=lambda i=i: q.put(i * i)) for i in range(8)]
+    [t.start() for t in ts]; [t.join() for t in ts]
+    return sorted(q.get() for _ in range(8)) == [i * i for i in range(8)] or 1 / 0
+check("threading", th)
+import json, zlib
+check("json+zlib", lambda: json.loads(zlib.decompress(zlib.compress(json.dumps({"a": [1, 2]}).encode())).decode()) == {"a": [1, 2]} or 1 / 0)
+def sq():
+    import sqlite3
+    c = sqlite3.connect(":memory:"); c.execute("create table t(x)"); c.executemany("insert into t values(?)", [(i,) for i in range(100)])
+    return c.execute("select sum(x) from t").fetchone()[0] == 4950 or 1 / 0
+check("sqlite3", sq)
+def ct():
+    import ctypes
+    return ctypes.windll.kernel32.GetTickCount() > 0 or 1 / 0
+check("ctypes", ct)
+def so():
+    import socket
+    a, b = socket.socket(), socket.socket()
+    a.bind(("127.0.0.1", 0)); a.listen(1); b.connect(a.getsockname()); c, _ = a.accept()
+    b.sendall(b"ping"); return c.recv(4) == b"ping" or 1 / 0
+check("socket", so)
+def sp():
+    import subprocess
+    return subprocess.call([sys.executable, "-c", "import sys; sys.exit(7)"]) == 7 or 1 / 0
+check("subprocess", sp)
+out.write("DONE\n"); out.close()
+"""
+
+TKSCRIPT = r"""
+import tkinter
+r = tkinter.Tk(); r.title("PyTk98"); tkinter.Label(r, text="Python 3.4 on Windows 98").pack()
+r.after(30000, r.destroy); r.mainloop()
+open(r"C:\PYTK.TXT", "w").write("tk %s\n" % tkinter.TkVersion)
+"""
+
+
+def test_python(a):
+    Path("/tmp/apptest-py.py").write_text(PYSCRIPT)
+    a.put("/tmp/apptest-py.py", "C:\\PYTEST.PY")
+    try:
+        code, _ = a.run("C:\\PY34\\python.exe C:\\PYTEST.PY", timeout_ms=600000)
+    except TimeoutError:
+        code = None
+    try:
+        rep = a.get("C:\\PYTEST.TXT").decode("cp1252", "replace")
+    except FileNotFoundError:
+        rep = ""
+    box = crash_box(a)
+    print(rep)
+    for l in rep.splitlines():
+        if l.startswith(("ok ", "FAILED ")):
+            name = l.split()[1]
+            check(f"Python 3.4 {name}", l.startswith("ok "), l)
+    check("Python 3.4 runs the script to its end", code == 0 and "DONE" in rep and not box, f"exit {code}\n{box}")
+    Path("/tmp/apptest-tk.py").write_text(TKSCRIPT)
+    a.put("/tmp/apptest-tk.py", "C:\\PYTK.PY")
+    code, _ = a.run("C:\\PY34\\pythonw.exe C:\\PYTK.PY", timeout_ms=15000)
+    time.sleep(10)
+    w = a.windows()
+    img = shot("python-tk")
+    box = crash_box(a)
+    check("Python 3.4 tkinter window (Tcl/Tk 8.6)", "PyTk98" in w and not box, f"exit {code:#x}, {img}\n{box or w[:600]}")
+    a.kill("pythonw.exe")
+
+
+def build_sdl2test():
+    """tests/apps/sdl2test.c against the official SDL2 import library (no C runtime)"""
+    exe = Path("/home/claude/build/sdl2test.exe")
+    dev = Path("/tmp/apptest-sdl2dev")
+    if not dev.exists():
+        dev.mkdir(parents=True)
+        subprocess.run(["tar", "-xzf", str(fetch("sdl2dev")), "-C", str(dev)], check=True)
+    d = next(dev.glob("SDL2-*")) / "i686-w64-mingw32"
+    sdk = Path("/home/claude/build/sdk")
+    mi = (sdk / "MINGW_INCLUDE").read_text().strip()
+    res = subprocess.run(["clang", "-print-resource-dir"], capture_output=True, text=True).stdout.strip()
+    src = Path(__file__).resolve().parents[1] / "apps/sdl2test.c"
+    subprocess.run(["clang", "--target=i686-w64-windows-gnu", "-march=i586", "-O2", "-ffreestanding", "-fno-builtin",
+                    "-fno-stack-protector", "-nostdinc", "-isystem", f"{res}/include", "-isystem", f"{sdk}/include",
+                    "-isystem", f"{mi}/../crt", "-isystem", mi, "-I", f"{d}/include/SDL2", "-c", str(src),
+                    "-o", "/tmp/apptest-sdl2test.o"], check=True)
+    subprocess.run(["ld.lld", "-m", "i386pe", "--subsystem", "windows", "-e", "_entrypoint", "/tmp/apptest-sdl2test.o",
+                    f"{d}/lib/libSDL2.dll.a", f"-L{sdk}/lib", "-lkernel32", "-luser32", "-o", str(exe)], check=True)
+    return exe
+
+
+def test_sdl2(a):
+    try:
+        code, _ = a.run("C:\\SDL2\\SDL2TEST.EXE C:\\SDL2TEST.TXT", timeout_ms=180000)
+    except TimeoutError:
+        code = None
+    try:
+        rep = a.get("C:\\SDL2TEST.TXT").decode("cp1252", "replace")
+    except FileNotFoundError:
+        rep = ""
+    box = crash_box(a)
+    print(rep)
+    for l in rep.splitlines():
+        if ": ok" in l or ": FAILED" in l:
+            check(f"SDL2 {l.split(':')[0]}", ": ok" in l, l)
+    check("SDL2 test program runs to its end", code == 0 and "RESULT: PASS" in rep and not box, f"exit {code}\n{box}")
+
+
 def main():
     which = [x for x in sys.argv[1:] if not x.startswith("--")] or ["7zip", "vlc"]
     # APPTEST_NOFRESH=1: test exactly what setup installed in APPTEST_BASE
@@ -280,6 +418,19 @@ def main():
             subprocess.run(["unzip", "-qo", str(fetch("mypal")), "-d", str(d.parent)], check=True)
             (d.parent / "mypal").rename(d)
         files[str(d)] = "C:\\"
+    if "python" in which:
+        d = Path("/tmp/apptest-py/PY34")   # copied in as C:\\PY34
+        if not d.exists():
+            d.mkdir(parents=True)
+            subprocess.run(["msiextract", "-C", str(d), str(fetch("python"))], check=True, capture_output=True)
+        files[str(d)] = "C:\\"
+    if "sdl2" in which:
+        d = Path("/tmp/apptest-sdl2/SDL2")   # copied in as C:\\SDL2
+        d.mkdir(parents=True, exist_ok=True)
+        subprocess.run(["unzip", "-qo", str(fetch("sdl2")), "-d", str(d)], check=True)
+        import shutil
+        shutil.copy(build_sdl2test(), d / "SDL2TEST.EXE")
+        files[str(d)] = "C:\\"
     if "vlc" in which:
         d = Path("/tmp/apptest-vlc")
         if not (d / "vlc-3.0.24").exists():
@@ -290,15 +441,16 @@ def main():
     extra = ["-debugcon", "file:/tmp/apptest-debugcon.log"] if os.environ.get("KEXDBG") else []
     with GuestVM("/tmp/apptest", base=BASE, files=files, keep="--keep" in sys.argv, mem=256, cpu=cpu,
                  extra=extra) as g:
-        g.agent.codepage = "cp949"   # the test image is Korean Windows 98 SE
+        g.agent.codepage = "cp1252"   # the test image is English Windows 98 SE
         t0 = time.time()
         global G
         G = g
         apply_settings(g.agent)
         a = g.restart()   # KernelEx reads the per-program modes when Windows starts
-        a.codepage = "cp949"
+        a.codepage = "cp1252"
         for name in which:
-            {"7zip": test_7zip, "vlc": test_vlc, "npp": test_npp, "mypal": test_mypal}[name](a)
+            {"7zip": test_7zip, "vlc": test_vlc, "npp": test_npp, "mypal": test_mypal, "python": test_python,
+             "sdl2": test_sdl2}[name](a)
         print(f"{time.time() - t0:.0f} s")
     bad = [n for n, ok in results if not ok]
     print("PASS" if not bad else "FAIL: " + ", ".join(bad))

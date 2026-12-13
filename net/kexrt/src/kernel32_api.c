@@ -391,6 +391,8 @@ BOOL WINAPI k_GetCurrentConsoleFont(HANDLE out, BOOL maximum, void *info);
 int WINAPI k_GetGeoInfoW(LONG id, DWORD type, LPWSTR data, int len, WORD lang);
 BOOL WINAPI k_GetThreadGroupAffinity(HANDLE thread, void *ga);
 LONG WINAPI k_GetUserGeoID(DWORD geoclass);
+BOOL WINAPI k_GetVolumeNameForVolumeMountPointA(LPCSTR path, LPSTR buf, DWORD len);
+BOOL WINAPI k_GetVolumeNameForVolumeMountPointW(LPCWSTR path, LPWSTR buf, DWORD len);
 
 /* slist_api.c */
 void WINAPI k_InitializeSListHead(void *list);
@@ -433,6 +435,8 @@ const kexrt_api kexrt_kernel32_apis[] = {
 	{ "GetThreadGroupAffinity", (unsigned long)k_GetThreadGroupAffinity },
 	{ "GetTickCount64", (unsigned long)k_GetTickCount64 },
 	{ "GetUserGeoID", (unsigned long)k_GetUserGeoID },
+	{ "GetVolumeNameForVolumeMountPointA", (unsigned long)k_GetVolumeNameForVolumeMountPointA },
+	{ "GetVolumeNameForVolumeMountPointW", (unsigned long)k_GetVolumeNameForVolumeMountPointW },
 	{ "HeapQueryInformation", (unsigned long)k_HeapQueryInformation },
 	{ "InitOnceBeginInitialize", (unsigned long)k_InitOnceBeginInitialize },
 	{ "InitOnceComplete", (unsigned long)k_InitOnceComplete },

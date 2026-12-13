@@ -50,7 +50,7 @@ def main():
         mt("mcopy", "-o", "-i", I, str(W / "ae.bat"), "::/AUTOEXEC.BAT")
     q = subprocess.Popen(["qemu-system-i386", "-M", "pc", "-cpu", "pentium2", "-m", "256", "-rtc", "base=localtime",
                           "-drive", f"file={D},format=raw,if=ide,index=0", "-nic", "user,model=pcnet",
-                          "-cdrom", "/home/claude/w98/ko_win98_se_oem.iso", "-boot", "c", "-vga", "cirrus",
+                          "-cdrom", "/home/claude/w98/win98se.iso", "-boot", "c", "-vga", "cirrus",
                           "-display", "none", "-monitor", f"unix:{SOCK},server,nowait"],
                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
     time.sleep(2)

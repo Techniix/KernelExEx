@@ -48,7 +48,7 @@ def qemu():
     # the image's own Cirrus card, its PCnet NIC and the CD (it starts reliably so)
     return subprocess.Popen(["qemu-system-i386", "-M", "pc", "-cpu", "pentium2", "-m", "256",
                              "-rtc", "base=localtime", "-drive", f"file={D},format=raw,if=ide,index=0",
-                             "-nic", "user,model=pcnet", "-cdrom", "/home/claude/w98/ko_win98_se_oem.iso",
+                             "-nic", "user,model=pcnet", "-cdrom", "/home/claude/w98/win98se.iso",
                              "-boot", "c", "-vga", "cirrus", "-display", "none",
                              "-monitor", f"unix:{SOCK},server,nowait", "-debugcon", f"file:{W / 'e9.log'}"]
                             + (["-s"] if os.environ.get("GDB") else []),

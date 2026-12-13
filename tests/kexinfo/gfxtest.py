@@ -68,7 +68,7 @@ def main():
     q.kill()
     q.wait()
     subprocess.run([sys.executable, str(VM / "fatclean.py"), str(D), "32256"], capture_output=True)
-    rep = subprocess.run(["mtype", "-i", I, "::/KEXINFO.TXT"], capture_output=True).stdout.decode("cp949", "replace")
+    rep = subprocess.run(["mtype", "-i", I, "::/KEXINFO.TXT"], capture_output=True).stdout.decode("cp1252", "replace")
     a = rep.find("== Intel graphics")
     print(rep[a:rep.find("== KernelExEx driver")] if a >= 0 else "no Intel graphics section\n" + rep[-1500:])
     for f in ("KEXVBIOS.BIN", "KEXVBE.TXT"):

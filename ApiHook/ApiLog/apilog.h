@@ -25,17 +25,24 @@
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 
+/* Per-thread stack of the return addresses the log stubs take over. KernelExEx: each
+ * entry also records its stack slot (the caller's ESP at the call), so entries of calls
+ * that never came back through the stub (an exception unwound past it, longjmp) are
+ * dropped as soon as a call at the same or an outer stack level comes along, instead of
+ * piling up until the fixed array overflows into other memory (it had no bounds check
+ * in release builds). Allocated with VirtualAlloc, not on the process heap: it is made
+ * inside arbitrary API calls. */
 class ThreadAddrStack
 {
 public:
-	ThreadAddrStack();
-	static void __stdcall push_ret_addr(DWORD addr);
-	static DWORD __stdcall pop_ret_addr();
+	static void __stdcall push_ret_addr(DWORD* slot, DWORD addr);
+	static DWORD __stdcall pop_ret_addr(DWORD* slot);
 	static DWORD __stdcall get_level();
 
 private:
+	static ThreadAddrStack* get(bool create);
 	int pos;
-	DWORD stack[1023];
+	struct { DWORD* slot; DWORD addr; } stack[1023];
 };
 
 #pragma pack(push,1)
@@ -71,6 +78,7 @@ private:
 		const char* source;
 		const char* target;
 		const char* api_name;
+		const void* sig;	/* parameter signature: NULL = not looked up yet */
 	};
 
 	static void __stdcall pre_log(log_data* lgd);

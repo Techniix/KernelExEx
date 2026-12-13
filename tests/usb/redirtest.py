@@ -204,7 +204,7 @@ def main():
             a = g.agent
             a.run("command /c del C:\\KEXINFO.TXT", timeout_ms=30000)
             a.run("C:\\KEXINFO.EXE /q", timeout_ms=300000)
-            rep = a.get("C:\\KEXINFO.TXT").decode("cp949", "replace")
+            rep = a.get("C:\\KEXINFO.TXT").decode("cp1252", "replace")
             Path(f"/tmp/redir-{which}-kexinfo.txt").write_text(rep)
             i = rep.find(c["devid"])
             dev = rep[max(0, i - 200): i + 900] if i >= 0 else ""

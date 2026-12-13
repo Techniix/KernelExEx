@@ -33,7 +33,7 @@ WORK = Path(os.environ.get("BENCH_DIR", "/tmp/bench"))
 OFF = int(os.environ.get("VM_PART_OFFSET", "32256"))
 # the user's Windows 98 CD: device installs copy Windows' own parts from it (WDM audio:
 # KMixer, SysAudio, WDMAUD)
-CD = os.environ.get("VM_CD", "/home/claude/w98/ko_win98_se_oem.iso")
+CD = os.environ.get("VM_CD", "/home/claude/w98/win98se.iso")
 
 # ---- the cases ---------------------------------------------------------------------------
 # usb-wdm-free's released files (toolchain/fetch_usbwdm.py's checkout)
@@ -621,7 +621,7 @@ def main():
     if case.get("ping"):
         subprocess.run([sys.executable, str(VM / "fatclean.py"), str(raw), str(OFF)], capture_output=True)
         out = subprocess.run(["mtype", "-i", f"{raw}@@{OFF}", "::/PING.TXT"], capture_output=True).stdout
-        print(out.decode("cp949", "replace"))
+        print(out.decode("cp1252", "replace"))
         if not re.search(rb"(?i)(reply from|\xc0\xc0\xb4\xe4).*10\.0\.2\.2", out) and b"TTL=" not in out.upper():
             fails.append("no ping replies from 10.0.2.2")
     print(text[-3000:])

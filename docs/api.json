@@ -2087,6 +2087,16 @@
      "provider": "kexbasen"
     },
     {
+     "name": "GetVolumeNameForVolumeMountPointA",
+     "kind": "new",
+     "provider": "kexrt"
+    },
+    {
+     "name": "GetVolumeNameForVolumeMountPointW",
+     "kind": "new",
+     "provider": "kexrt"
+    },
+    {
      "name": "GetVolumePathNameA",
      "kind": "new",
      "provider": "kexbases"

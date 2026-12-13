@@ -70,7 +70,7 @@ def qemu():
     nic = ["-nic", "none", "-device", "pcnet,addr=03.0"] if ilk else ["-nic", "user,model=pcnet"]
     return subprocess.Popen(exe + ["-M", "pc", "-cpu", "pentium2", ] + nic + [
                              "-m", "256", "-rtc", "base=localtime", "-drive", f"file={D},format=raw,if=ide,index=0",
-                             "-cdrom", "/home/claude/w98/ko_win98_se_oem.iso",
+                             "-cdrom", "/home/claude/w98/win98se.iso",
                              "-boot", "c"] + vga + ["-display", "none", "-monitor", f"unix:{SOCK},server,nowait",
                              # a debug build (DBGPRINT=1) logs to COM1
                              "-serial", f"file:{W / 'com1.log'}", "-debugcon", f"file:{W / 'e9.log'}"],

@@ -43,7 +43,7 @@ def qemu(cd=False):
     # 2026-11-30 net-pci.img with -nodefaults and no NIC stops at start
     a = [os.environ.get("QEMU", "qemu-system-i386"), "-M", "pc", "-cpu", "pentium2", "-m", "256", "-rtc", "base=localtime",
          "-drive", f"file={D},format=raw,if=ide,index=0", "-boot", "c", "-vga", "cirrus",
-         "-nic", "none", "-device", "pcnet,addr=03.0", "-cdrom", "/home/claude/w98/ko_win98_se_oem.iso",
+         "-nic", "none", "-device", "pcnet,addr=03.0", "-cdrom", "/home/claude/w98/win98se.iso",
          "-display", "none", "-monitor", f"unix:{SOCK},server,nowait",
          "-chardev", f"file,id=dbg,path={W / 'debug.log'},append=on", "-device", "isa-debugcon,chardev=dbg",
          "-device", "sdhci-pci", "-drive", f"if=none,id=sdcard,file={W / 'sd.img'},format=raw",
@@ -158,7 +158,7 @@ def main():
         stop(q)
     elif phase == "check":
         ok = True
-        print(subprocess.run(["mtype", "-i", I, "::/SDLOG.TXT"], capture_output=True).stdout.decode("cp949", "replace"))
+        print(subprocess.run(["mtype", "-i", I, "::/SDLOG.TXT"], capture_output=True).stdout.decode("cp1252", "replace"))
         for i in range(1, 7):
             name = f"F{i}.BIN"
             orig = (W / name).read_bytes()

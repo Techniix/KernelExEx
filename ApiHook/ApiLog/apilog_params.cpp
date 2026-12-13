@@ -39,7 +39,11 @@ ApiLogParams::~ApiLogParams()
 int ApiLogParams::decode_parameters(const char* lib, const char* fn, va_list ap, 
 									 char* buf, int len)
 {
-	const sstring& sign = get_signature(lib, fn);
+	return decode_parameters(get_signature(lib, fn), ap, buf, len);
+}
+
+int ApiLogParams::decode_parameters(const sstring& sign, va_list ap, char* buf, int len)
+{
 
 	if (sign.empty())
 		return 0;
