@@ -303,6 +303,7 @@ def install_86box(work, disk, fl, a):
     t0 = time.time()
     n, last, menu_done, ejected, desktops = 0, 0, False, False, 0
     prev_sig, same_since = None, time.time()
+    last_img, img_since = b"", time.time()
     try:
         while p.poll() is None and time.time() - t0 < a.timeout:
             time.sleep(2)
@@ -338,6 +339,14 @@ def install_86box(work, disk, fl, a):
                 elif sig != prev_sig:
                     prev_sig, same_since = sig, time.time()
                 desktops = desktops + 1 if desktop_shown(now) else 0
+                # any other screen that stays the same (the network logon box the PCnet card
+                # brings, a "restart now?" box; the monitor in power-saving standby): Enter
+                img = now.read_bytes()
+                if not sig and not desktops and img == last_img and time.time() - img_since > 150:
+                    press(ctl, "ret")
+                    img_since = time.time()
+                elif img != last_img:
+                    last_img, img_since = img, time.time()
                 if desktops >= 3:
                     time.sleep(60)
                     break

@@ -266,6 +266,14 @@ def main():
     ap.add_argument("--testbuild", type=int, help="name it \"1.0.0 test build N\"")
     a = ap.parse_args()
 
+    # Windows 98 reads these only with CRLF line ends (an LF-only CORE.INI loads no API
+    # configuration at all: every program for a newer Windows then "expects a newer
+    # version of Windows", docs/WIN98.md)
+    for f in ("apilibs/CORE.INI", "apilibs/settings.reg"):
+        data = (ROOT / f).read_bytes()
+        if data.count(b"\n") != data.count(b"\r\n"):
+            sys.exit(f"{f}: lines must end in CRLF")
+
     stage = a.out / "stage"
     shutil.rmtree(stage, ignore_errors=True)
     missing = []

@@ -1352,9 +1352,24 @@
      "provider": "kexbasen"
     },
     {
+     "name": "CallNamedPipeA",
+     "kind": "replaced",
+     "provider": "kexbases"
+    },
+    {
      "name": "CallNamedPipeW",
-     "kind": "mslu",
-     "provider": "kexbasen"
+     "kind": "replaced",
+     "provider": "kexbases"
+    },
+    {
+     "name": "CancelIo",
+     "kind": "replaced",
+     "provider": "kexbases"
+    },
+    {
+     "name": "CancelIoEx",
+     "kind": "new",
+     "provider": "kexbases"
     },
     {
      "name": "CancelTimerQueueTimer",
@@ -1383,6 +1398,11 @@
     },
     {
      "name": "CompareStringW",
+     "kind": "replaced",
+     "provider": "kexbases"
+    },
+    {
+     "name": "ConnectNamedPipe",
      "kind": "replaced",
      "provider": "kexbases"
     },
@@ -1507,6 +1527,16 @@
      "provider": "kexbasen"
     },
     {
+     "name": "CreateNamedPipeA",
+     "kind": "replaced",
+     "provider": "kexbases"
+    },
+    {
+     "name": "CreateNamedPipeW",
+     "kind": "replaced",
+     "provider": "kexbases"
+    },
+    {
      "name": "CreateProcessW",
      "kind": "mslu",
      "provider": "kexbasen"
@@ -1600,6 +1630,11 @@
      "name": "DeleteTimerQueueTimer",
      "kind": "new",
      "provider": "kexbasen"
+    },
+    {
+     "name": "DisconnectNamedPipe",
+     "kind": "replaced",
+     "provider": "kexbases"
     },
     {
      "name": "EncodePointer",
@@ -1967,9 +2002,39 @@
      "provider": "kexbases"
     },
     {
+     "name": "GetNamedPipeClientProcessId",
+     "kind": "new",
+     "provider": "kexbases"
+    },
+    {
+     "name": "GetNamedPipeClientSessionId",
+     "kind": "new",
+     "provider": "kexbases"
+    },
+    {
+     "name": "GetNamedPipeHandleStateA",
+     "kind": "replaced",
+     "provider": "kexbases"
+    },
+    {
      "name": "GetNamedPipeHandleStateW",
-     "kind": "mslu",
-     "provider": "kexbasen"
+     "kind": "replaced",
+     "provider": "kexbases"
+    },
+    {
+     "name": "GetNamedPipeInfo",
+     "kind": "replaced",
+     "provider": "kexbases"
+    },
+    {
+     "name": "GetNamedPipeServerProcessId",
+     "kind": "new",
+     "provider": "kexbases"
+    },
+    {
+     "name": "GetNamedPipeServerSessionId",
+     "kind": "new",
+     "provider": "kexbases"
     },
     {
      "name": "GetNativeSystemInfo",
@@ -1985,6 +2050,11 @@
      "name": "GetNumberFormatW",
      "kind": "mslu",
      "provider": "kexbasen"
+    },
+    {
+     "name": "GetOverlappedResult",
+     "kind": "replaced",
+     "provider": "kexbases"
     },
     {
      "name": "GetPrivateProfileIntW",
@@ -2039,6 +2109,11 @@
     {
      "name": "GetQueuedCompletionStatus",
      "kind": "replaced",
+     "provider": "kexbases"
+    },
+    {
+     "name": "GetQueuedCompletionStatusEx",
+     "kind": "new",
      "provider": "kexbases"
     },
     {
@@ -2482,6 +2557,11 @@
      "provider": "kexbasen"
     },
     {
+     "name": "PeekNamedPipe",
+     "kind": "replaced",
+     "provider": "kexbases"
+    },
+    {
      "name": "PostQueuedCompletionStatus",
      "kind": "replaced",
      "provider": "kexbases"
@@ -2662,6 +2742,11 @@
      "provider": "kexbases"
     },
     {
+     "name": "SetFileCompletionNotificationModes",
+     "kind": "new",
+     "provider": "kexbases"
+    },
+    {
      "name": "SetFilePointerEx",
      "kind": "new",
      "provider": "kexbases"
@@ -2680,6 +2765,11 @@
      "name": "SetLocaleInfoW",
      "kind": "mslu",
      "provider": "kexbasen"
+    },
+    {
+     "name": "SetNamedPipeHandleState",
+     "kind": "replaced",
+     "provider": "kexbases"
     },
     {
      "name": "SetThreadUILanguage",
@@ -2735,6 +2825,11 @@
      "name": "TlsSetValue",
      "kind": "replaced",
      "provider": "kexbasen"
+    },
+    {
+     "name": "TransactNamedPipe",
+     "kind": "replaced",
+     "provider": "kexbases"
     },
     {
      "name": "TryAcquireSRWLockExclusive",
@@ -2812,9 +2907,14 @@
      "provider": "kexbases"
     },
     {
+     "name": "WaitNamedPipeA",
+     "kind": "replaced",
+     "provider": "kexbases"
+    },
+    {
      "name": "WaitNamedPipeW",
-     "kind": "mslu",
-     "provider": "kexbasen"
+     "kind": "replaced",
+     "provider": "kexbases"
     },
     {
      "name": "WakeAllConditionVariable",

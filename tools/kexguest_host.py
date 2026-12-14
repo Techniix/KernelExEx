@@ -174,6 +174,15 @@ class Agent:
         """the guest's visible top-level windows and their controls' text"""
         return self._request("W", b"", "w").decode(self.codepage, "replace")
 
+    def processes(self):
+        """the guest's processes: [(pid, parent pid, threads, program path)]"""
+        out = []
+        for l in self._request("O", b"", "o").decode(self.codepage, "replace").splitlines():
+            f = l.split(" ", 3)
+            if len(f) == 4:
+                out.append((int(f[0], 16), int(f[1], 16), int(f[2]), f[3]))
+        return out
+
     def kill(self, exe):
         """end every guest process whose program file is called exe; how many ended"""
         return struct.unpack("<I", self._request("Q", exe.encode("latin-1") + b"\0", "q"))[0]

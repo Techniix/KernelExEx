@@ -29,7 +29,10 @@ HANDLE shared_heap;
 
 int create_shared_heap()
 {
-	shared_heap = HeapCreate(HEAP_SHARED, 0, 0x100000);
+	/* every API configuration keeps its own tables here: with ~1100 functions the
+	 * eleven configurations of CORE.INI filled the original 1 MB, and a twelfth
+	 * failed to load ("malloc failed", 2026-12-14). Reserved, committed as used. */
+	shared_heap = HeapCreate(HEAP_SHARED, 0, 0x400000);
 	return shared_heap ? 1 : 0;
 }
 

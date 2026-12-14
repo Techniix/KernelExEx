@@ -22,6 +22,7 @@
 #include "common.h"
 #include "kexcoresdk.h"
 #include "kernel32/_kernel32_apilist.h"
+#include "Kernel32/NamedPipes.h"
 #include "gdi32/_gdi32_apilist.h"
 #include "user32/_user32_apilist.h"
 #include "advapi32/_advapi32_apilist.h"
@@ -72,8 +73,10 @@ BOOL APIENTRY DllMain(HINSTANCE instance, DWORD reason, BOOL load_static)
 			if (!init_once())
 				return FALSE;
 		}
+		np_process_attach();
 		break;
 	case DLL_PROCESS_DETACH:
+		np_process_detach();   /* this process's pipe ends close: peers see them broken */
 //		kexDebugPrint("KernelEx Base Shared library signing off!\n");
 		break;
 	}

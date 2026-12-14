@@ -221,6 +221,17 @@ def test_mypal(a):
         box = crash_box(a)
         check("Mypal 68 shows a local page (title set by its script)", "KexPage 42" in w and not box,
               f"exit {code2:#x}, {shot('mypal-page')}\n{w[:1500]}")
+        for pid, parent, threads, path in a.processes():   # content processes: mypal.exe -contentproc
+            if "MYPAL" in path.upper():
+                print(f"  process {pid:08x} parent {parent:08x} threads {threads} {path}")
+        if os.environ.get("MYPAL_MOZLOG"):   # Mozilla's own log (MOZ_LOG) of both processes
+            out = Path("/tmp/apptest-mozlog")
+            out.mkdir(exist_ok=True)
+            for line in a.ls("C:\\").splitlines():
+                n = line.split()[-1] if line.split() else ""
+                if n.upper().startswith("MOZLOG"):
+                    (out / n).write_bytes(a.get("C:\\" + n))
+                    print("MOZ_LOG:", out / n)
         a.kill("mypal.exe")
     if APIHOOK:   # the API logs, to /tmp/apptest-apilog
         out = Path("/tmp/apptest-apilog")
@@ -479,7 +490,9 @@ def main():
             d.mkdir(parents=True, exist_ok=True)
             subprocess.run(["unzip", "-qo", str(fetch("vlc")), "-d", str(d)], check=True)
         files[str(d / "vlc-3.0.24")] = "C:\\"
-    cpu = next((x.split("=", 1)[1] for x in sys.argv if x.startswith("--cpu=")), "pentium2")
+    # SDL2 2.32 and Mypal need SSE/SSE2, which the default Pentium II lacks
+    cpu = next((x.split("=", 1)[1] for x in sys.argv if x.startswith("--cpu=")),
+               "core2duo" if ("sdl2" in which or "mypal" in which) else "pentium2")
     extra = ["-debugcon", "file:/tmp/apptest-debugcon.log"] if os.environ.get("KEXDBG") else []
     if os.environ.get("APPTEST_GDB"):   # QEMU's gdb stub on this TCP port (Windows keeps running)
         extra += ["-gdb", f"tcp:127.0.0.1:{os.environ['APPTEST_GDB']}"]
@@ -487,6 +500,8 @@ def main():
     if "mypal" in which and os.environ.get("MYPAL_E10S") == "0":
         # one process: content in the main process (Firefox 68 honours this variable)
         env = {"MOZ_FORCE_DISABLE_E10S": "1"}
+    if "mypal" in which and os.environ.get("MYPAL_MOZLOG"):
+        env = dict(env or {}, MOZ_LOG=os.environ["MYPAL_MOZLOG"], MOZ_LOG_FILE="C:\\MOZLOG.TXT")
     with GuestVM(os.environ.get("APPTEST_WORK", "/tmp/apptest"), base=BASE, files=files, keep="--keep" in sys.argv, mem=256, cpu=cpu,
                  extra=extra, env=env) as g:
         g.agent.codepage = "cp1252"   # the test image is English Windows 98 SE

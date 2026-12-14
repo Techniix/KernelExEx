@@ -23,7 +23,6 @@
 
 FORWARD_TO_UNICOWS(BuildCommDCBAndTimeoutsW);
 FORWARD_TO_UNICOWS(BuildCommDCBW);
-FORWARD_TO_UNICOWS(CallNamedPipeW);
 FORWARD_TO_UNICOWS(CommConfigDialogW);
 FORWARD_TO_UNICOWS(CreateMailslotW);
 FORWARD_TO_UNICOWS(CreateProcessW);
@@ -47,7 +46,6 @@ FORWARD_TO_UNICOWS(GetDateFormatW);
 FORWARD_TO_UNICOWS(GetDriveTypeW);
 FORWARD_TO_UNICOWS(GetEnvironmentVariableW);
 FORWARD_TO_UNICOWS(GetLogicalDriveStringsW);
-FORWARD_TO_UNICOWS(GetNamedPipeHandleStateW);
 FORWARD_TO_UNICOWS(GetNumberFormatW);
 FORWARD_TO_UNICOWS(GetPrivateProfileIntW);
 FORWARD_TO_UNICOWS(GetPrivateProfileSectionNamesW);
@@ -77,7 +75,6 @@ FORWARD_TO_UNICOWS(SetDefaultCommConfigW);
 FORWARD_TO_UNICOWS(SetEnvironmentVariableW);
 FORWARD_TO_UNICOWS(SetLocaleInfoW);
 FORWARD_TO_UNICOWS(SetVolumeLabelW);
-FORWARD_TO_UNICOWS(WaitNamedPipeW);
 FORWARD_TO_UNICOWS(WriteConsoleInputW);
 FORWARD_TO_UNICOWS(WriteConsoleOutputCharacterW);
 FORWARD_TO_UNICOWS(WriteConsoleOutputW);

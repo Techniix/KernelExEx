@@ -374,12 +374,35 @@ Rules and procedures are in `CLAUDE.md`; this file is facts.
 - ntdll!NtQuerySection is not on 98; Firefox's SharedMemory::Map calls it (dynamically)
   for sections it opened from elsewhere. kexrt ntsection.c answers SectionBasicInformation
   for 9x mapping objects (SEC_COMMIT, view size) (mapprobe.c, 2026-12-13).
-- Mypal 68 after these (2026-12-13, QEMU core2duo, apptest mypal): the window opens. With
-  MOZ_FORCE_DISABLE_E10S=1 (MYPAL_E10S=0) it renders a local page and runs its script
-  (title "KexPage 42"). With content processes (the default) tabs stay blank "New Tab"
-  and the URL is not loaded: the content process side is the next problem. With the API
-  logger on, CONCRT140 instead ended in an uncaught C++ exception after looking up
-  ADVAPI32's ETW functions (before these fixes; possibly a logger effect).
+- **No local named-pipe server on 98**: CreateNamedPipe gives a handle no client can open
+  and ConnectNamedPipe fails; 98 is only a client of NT servers. Chromium IPC (Firefox 68 /
+  Mypal content processes: \\.\pipe\chrome.<id>, overlapped, through a completion port;
+  later channels made by handing the server pipe handle to another process with
+  DuplicateHandle) therefore failed: every content process ended at once with a channel
+  error and tabs stayed blank. kexbases NamedPipes.c implements local pipes in user mode
+  (shared instance table, ring buffers in a mapping, a service thread per process, peers
+  woken through a named event, DuplicateHandle in and across processes) and
+  CompletionPorts.c reports pipe I/O with real status (tests/apps/pipeprobe.c: all checks
+  pass in NT2K mode, QEMU, 2026-12-14).
+- The default mode (DCFG1) keeps 98's own CreateIoCompletionPort (fails), as KernelEx 4.5
+  did; the NT modes get kexbases' ports. Mypal's xul.dll runs as WINXP, so it has them.
+- kexbases (a shared API library) gets no DLL attach/detach call per process, and 98
+  reuses a dead process's id for a new process often (the PDB address): per-process data
+  keyed by process id must be checked before use (NamedPipes.c NP_MAGIC; a stale entry
+  crashed the next process in EnterCriticalSection, 2026-12-14).
+- **CORE.INI and settings.reg need CRLF**: with LF line ends 98's profile functions read no
+  API configuration, and every program built for a newer Windows "expects a newer version
+  of Windows" (2026-12-14). build_installer.py refuses LF now. Comment lines inside a
+  [X.names] section are returned by GetPrivateProfileSection on 98 and parsed as overrides.
+- The KernelEx core keeps every API configuration in a shared heap that was capped at
+  1 MB: with ~1100 functions, CORE.INI's 11 configurations nearly filled it and a 12th
+  failed ("malloc failed", debug core). core/sharedmem.cpp reserves 4 MB now.
+- build_core.py --only kexbases/kexbasen compiles the generated copy of apilibs made by
+  the last full build (util/prep regenerates the API lists from MAKE_EXPORT comments
+  there): after editing apilibs, run a full build.
+- Mypal 68 (2026-12-14, QEMU core2duo, apptest mypal): with content processes (the default)
+  it opens, a content process renders a local page and runs its script ("KexPage 42"),
+  parent and three content processes stay up. Networking and TLS not checked yet.
 - Debugging a program in QEMU: APPTEST_GDB=PORT gives apptest's QEMU a gdb stub. Attach
   only after the test's own restart (a QEMU power cycle or a gdb "kill" ends it; stop gdb
   with SIGKILL). User code is flat (CS base 0): hbreak *linear works; 98's last error is

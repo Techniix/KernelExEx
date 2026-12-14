@@ -447,6 +447,38 @@ static void list_windows(BYTE seq)
 	release(t.buf);
 }
 
+/* running processes, one per line: "pid parent threads path" (decimal pid and parent as
+ * 9x gives them, hex) */
+static void list_processes(BYTE seq)
+{
+	textbuf t;
+	PROCESSENTRY32 pe;
+	HANDLE snap;
+	char line[MAX_PATH + 64];
+	t.cap = 64u << 10;
+	t.n = 0;
+	t.buf = (char *) alloc(t.cap);
+	if (!t.buf)
+	{
+		send_status('o', seq, 1);
+		return;
+	}
+	t.buf[0] = 0;
+	snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+	pe.dwSize = sizeof(pe);
+	if (snap != INVALID_HANDLE_VALUE && Process32First(snap, &pe))
+		do
+		{
+			wsprintfA(line, "%08lx %08lx %lu %s\r\n", pe.th32ProcessID, pe.th32ParentProcessID, pe.cntThreads,
+				pe.szExeFile);
+			tb_add(&t, line);
+		} while (Process32Next(snap, &pe));
+	if (snap != INVALID_HANDLE_VALUE)
+		CloseHandle(snap);
+	send2('o', seq, t.buf, t.n, NULL, 0);
+	release(t.buf);
+}
+
 static void list_dir(BYTE seq, const char *dir)
 {
 	char pat[MAX_PATH], *buf;
@@ -526,6 +558,9 @@ static void handle(BYTE type, BYTE seq, BYTE *p, DWORD n)
 		break;
 	case 'W':   /* the windows on the screen, as text */
 		list_windows(seq);
+		break;
+	case 'O':   /* the running processes, as text */
+		list_processes(seq);
 		break;
 	case 'Q':   /* quit programs: file name */
 		send_status('q', seq, kill_by_name((char *) p));

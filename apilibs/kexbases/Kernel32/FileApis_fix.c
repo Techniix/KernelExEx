@@ -20,6 +20,7 @@
  */
 
 #include <windows.h>
+#include "NamedPipes.h"
 
 HANDLE dirh_open(LPCSTR path);	/* DirHandles.c */
 
@@ -28,6 +29,9 @@ HANDLE WINAPI CreateFileA_fix(LPCSTR lpFileName, DWORD dwDesiredAccess,
 	DWORD dwShareMode, LPSECURITY_ATTRIBUTES lpSecurityAttributes, 
 	DWORD dwCreationDistribution, DWORD dwFlagsAndAttributes, HANDLE hTemplateFile)
 {
+	/* a local named pipe (\\.\pipe\name): NamedPipes.c; 9x has no local pipe server */
+	if (np_is_local_name(lpFileName))
+		return np_open_client(lpFileName, dwDesiredAccess, dwFlagsAndAttributes);
 	/* a directory opened as NT allows (FILE_FLAG_BACKUP_SEMANTICS): 9x cannot, so a
 	 * directory handle from DirHandles.c */
 	if ((dwFlagsAndAttributes & FILE_FLAG_BACKUP_SEMANTICS) && lpFileName &&
@@ -87,6 +91,9 @@ BOOL WINAPI ReadFile_fix(HANDLE hFile, LPVOID lpBuffer, DWORD nNumberOfBytesToRe
 {
 	DWORD lasterr = GetLastError();
 
+	if (np_is(hFile))
+		return np_read(hFile, lpBuffer, nNumberOfBytesToRead, lpNumberOfBytesRead, lpOverlapped);
+
 	if (ReadFile(hFile, lpBuffer, nNumberOfBytesToRead, lpNumberOfBytesRead, 
 			lpOverlapped))
 		return TRUE;
@@ -119,6 +126,9 @@ BOOL WINAPI WriteFile_fix(HANDLE hFile, LPCVOID lpBuffer, DWORD nNumberOfBytesTo
 	LPDWORD lpNumberOfBytesWritten, LPOVERLAPPED lpOverlapped)
 {
 	DWORD lasterr = GetLastError();
+
+	if (np_is(hFile))
+		return np_write(hFile, lpBuffer, nNumberOfBytesToWrite, lpNumberOfBytesWritten, lpOverlapped);
 
 	if (WriteFile(hFile, lpBuffer, nNumberOfBytesToWrite, 
 			lpNumberOfBytesWritten, lpOverlapped))

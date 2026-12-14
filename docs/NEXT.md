@@ -8,9 +8,9 @@ Waiting for: E6510 results for builds 44-48 (Wi-Fi switch, KEXRES /L report, pro
 USB webcam/MIDI/floppy/UAC2 audio).
 
 Next, in order:
-1. Mypal 68: renders pages in one process (MOZ_FORCE_DISABLE_E10S=1); with content
-   processes tabs stay blank. Find why the content process does not work (does it start,
-   does its IPC channel connect). Then networking/TLS in QEMU.
+1. Mypal 68 renders pages with content processes (local page, QEMU). Next: networking and
+   TLS in QEMU (kexvio or pcnet), a real site; then build 49 with the pipes.
+   Pipe gaps (NamedPipes.c header): handles inherited by a child, ReadFileEx/WriteFileEx.
 2. Done 2026-12-13: Python tkinter (Tcl 8.6 in WINXP mode), appcheck --mode.
 3. 86Box (tests/vm/box86.py): the QEMU image on the P3B-F gives "Windows protection
    error" before BOOTLOG; make mkbase.py install inside 86Box instead, then run the app

@@ -1,13 +1,15 @@
 #!/usr/bin/env python3
 """Build probes from tests/apps and run them on the KernelExEx test image through kexguest.
 
-    python3 tests/vm/proberun.py mapprobe [vqprobe ...] [--plain98] [--cpu=core2duo]
+    python3 tests/vm/proberun.py mapprobe [vqprobe ...] [--plain98] [--cpu=core2duo] [--mode=IOCP]
 
 Each probe is a CRT-free C program with an `entrypoint` that writes C:\\<NAME>.TXT
 (upper case). The freshly built KernelExEx libraries (apptest.FRESH) are copied in
 first, so a probe shows the API state of the working tree. --plain98 links for
 subsystem 4.0, which plain Windows 98 needs (WIN98.md). Base image: APPTEST_BASE or
 tests/vm/kexbase.py's kexex-installed.img; work folder PROBE_WORK (/tmp/proberun).
+--mode=NAME runs the probes in that KernelEx configuration (apilibs/CORE.INI; set in the
+registry, then Windows restarts, as KernelEx reads the modes at start).
 """
 import os
 import subprocess
@@ -45,8 +47,20 @@ def main():
     files = {f: g for f, g in apptest.FRESH.items() if Path(f).exists()}
     for n in names:
         files[str(build(n, plain98))] = f"C:\\{n.upper()}.EXE"
-    with GuestVM(os.environ.get("PROBE_WORK", "/tmp/proberun"), base=apptest.BASE, files=files, cpu=cpu) as g:
+    # KEXDBG=1: the debug core (build_core.py --debugcon into /home/claude/build/core-dbg)
+    # logs to /tmp/proberun-debugcon.log
+    extra = ["-debugcon", "file:/tmp/proberun-debugcon.log"] if os.environ.get("KEXDBG") else []
+    with GuestVM(os.environ.get("PROBE_WORK", "/tmp/proberun"), base=apptest.BASE, files=files, cpu=cpu,
+                 extra=extra) as g:
         a = g.wait_agent()
+        mode = next((x.split("=", 1)[1] for x in sys.argv if x.startswith("--mode=")), None)
+        if mode:
+            reg = "REGEDIT4\r\n\r\n[HKEY_LOCAL_MACHINE\\Software\\KernelEx\\AppSettings\\Configs]\r\n" + "".join(
+                f'"C:\\\\{n.upper()}.EXE"="{mode}"\r\n' for n in names)
+            Path("/tmp/proberun-mode.reg").write_text(reg)
+            a.put("/tmp/proberun-mode.reg", "C:\\PRMODE.REG")
+            a.run("C:\\WINDOWS\\REGEDIT.EXE /s C:\\PRMODE.REG", timeout_ms=60000)
+            a = g.restart()
         for n in names:
             code, _ = a.run(f"C:\\{n.upper()}.EXE", timeout_ms=60000)
             print(f"== {n}: exit {code:#x}")

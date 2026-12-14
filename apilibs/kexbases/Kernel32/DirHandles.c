@@ -41,6 +41,7 @@
 
 #include <windows.h>
 #include "common.h"
+#include "NamedPipes.h"
 
 #define DIRH_MAX 256
 
@@ -239,6 +240,8 @@ BOOL WINAPI GetFileInformationByHandle_new(HANDLE h, LPBY_HANDLE_FILE_INFORMATIO
 /* MAKE_EXPORT GetFileType_new=GetFileType */
 DWORD WINAPI GetFileType_new(HANDLE h)
 {
+	if (np_is(h))
+		return FILE_TYPE_PIPE;
 	if (dirh_find(h, NULL))
 	{
 		SetLastError(NO_ERROR);
@@ -281,6 +284,8 @@ DWORD WINAPI GetFileSize_new(HANDLE h, LPDWORD high)
 /* MAKE_EXPORT FlushFileBuffers_new=FlushFileBuffers */
 BOOL WINAPI FlushFileBuffers_new(HANDLE h)
 {
+	if (np_is(h))
+		return np_flush(h);   /* until the other end has read it all */
 	if (dirh_find(h, NULL))
 		return TRUE;	/* nothing buffered for a folder */
 	return FlushFileBuffers(h);
@@ -290,6 +295,7 @@ BOOL WINAPI FlushFileBuffers_new(HANDLE h)
 BOOL WINAPI CloseHandle_new(HANDLE h)
 {
 	dirh_forget(h);
+	np_close(h);
 	return CloseHandle(h);
 }
 

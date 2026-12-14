@@ -141,6 +141,10 @@ SOURCE=.\Kernel32\NamedObjects.c
 # End Source File
 # Begin Source File
 
+SOURCE=.\Kernel32\NamedPipes.c
+# End Source File
+# Begin Source File
+
 SOURCE=.\Kernel32\MemQuery.c
 # End Source File
 # Begin Source File

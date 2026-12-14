@@ -145,12 +145,20 @@ def start_machine(work, disk, floppy=None, extra=None, cd=CD):
                       "confirm_save": "0", "sound_type": "float"}
     cfg["Hard disks"] = {"hdd_01_parameters": f"63, 128, {cyl}, 0, ide",
                          "hdd_01_fn": str(disk), "hdd_01_ide_channel": "0:0"}
-    fdd = {"fdd_01_type": "35_2hd", "fdd_01_fn": str(floppy)} if floppy else {"fdd_01_type": "none"}
+    # the drive is always there (empty without FLOPPY): with none, the P3B-F's POST stops at
+    # "Floppy disk(s) fail, Press F1" (its CMOS says A: is a 1.44 MB drive)
+    fdd = {"fdd_01_type": "35_2hd", "fdd_01_fn": str(floppy)} if floppy else {"fdd_01_type": "35_2hd"}
     cfg["Floppy and CD-ROM drives"] = dict(fdd, fdd_02_type="none", cdrom_01_parameters="1, atapi",
                                            cdrom_01_ide_channel="1:0", cdrom_01_image_path=cd)
     for k, v in (extra or {}).items():
         cfg.setdefault(k, {}).update(v)
     (work / "86box.cfg").write_text(ini(cfg))
+    # the BIOS settings (defaults accepted once): a fresh NVRAM stops POST at "CMOS
+    # checksum error, Press F1", a screen that cannot be read as text to answer it
+    nvr = work / "nvr" / "p3bf.nvr"
+    if not nvr.exists():
+        nvr.parent.mkdir(exist_ok=True)
+        shutil.copy(Path(__file__).resolve().parent / "86box" / "p3bf.nvr", nvr)
     sock = str(work / "auto.sock")
     env = dict(os.environ, QT_QPA_PLATFORM="offscreen", XDG_RUNTIME_DIR="/tmp/runtime-root")
     p = subprocess.Popen([str(BOX), "-P", str(work), "-R", str(ROMS), "-N", "-L", str(work / "86box.log"),
@@ -260,6 +268,7 @@ class Box86:
         while time.time() - t0 < timeout:
             if self.p.poll() is not None:
                 raise RuntimeError("86Box stopped: " + (self.work / "86box.err").read_text()[-500:])
+            a = None
             try:
                 a = Agent(sock=self.kxg, timeout=20)
                 a.codepage = "cp1252"
@@ -267,11 +276,17 @@ class Box86:
                 self.agent = a
                 return a
             except (TimeoutError, OSError, ConnectionError):
-                pass
+                # close it: SerialBridge serves one connection at a time, and would keep
+                # serving this abandoned one while the next attempt waits unanswered
+                if a:
+                    try:
+                        a.close()
+                    except OSError:
+                        pass
             try:
                 self.screenshot(str(self.work / "now.png"))   # for a person watching the run
-            except Exception:
-                pass
+            except Exception as e:
+                print("screenshot:", e)
             if self.text_has("Press F1"):   # a fresh NVRAM: "CMOS checksum error, Press F1"
                 self.key(0x3B)
             if wizards and time.time() - t0 > 240 and time.time() - last_key > 60:
