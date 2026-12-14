@@ -71,6 +71,15 @@ MODULES = {
         "kill_at": True,
         "def": NET / "dbghelp/dbghelp.def",
     },
+    # dnsapi.dll: DnsQuery (a stub resolver over Winsock; Firefox 68 needs the DLL)
+    "dnsapi": {
+        "base": "0x66F40000",
+        "sources": [NET / "dnsapi/dnsapi.c"],
+        "defines": [],
+        "libs": ["wsock32", "advapi32", "kernel32", "msvcrt"],
+        "kill_at": True,
+        "def": NET / "dnsapi/dnsapi.def",
+    },
     # normaliz.dll: IdnToAscii (Punycode from Wine)
     "normaliz": {
         "base": "0x66F80000",

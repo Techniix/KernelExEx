@@ -25,7 +25,9 @@ touchpad), earlier Dell Vostro 1440, Dell Latitude E6410 notes, MSI 848P Neo2-V.
 | API-set names (api-ms-win-*) mapped to our forwarders also when loaded by full path | core (resolver.cpp) | B E (Mypal loads xul.dll) |
 | NTDLL RTL_RESOURCE (Wine's) | kexrt (rtlres.c) | B E (Mypal gets past it) |
 | NTDLL NtQuerySection for 9x file mappings | kexrt (ntsection.c) | B E (mapprobe.c) |
-| Local named pipes (\\.\pipe\name): CreateNamedPipe, Connect/Disconnect, overlapped ReadFile/WriteFile, Peek, Transact, CallNamedPipe, WaitNamedPipe, handle state, client/server pids, CancelIo(Ex), GetOverlappedResult, DuplicateHandle in and across processes | kexbases (NamedPipes.c) | B E (pipeprobe.c; Mypal content processes) |
+| Local named pipes (\\.\pipe\name): CreateNamedPipe, Connect/Disconnect, overlapped ReadFile/WriteFile, Peek, Transact, CallNamedPipe, WaitNamedPipe, handle state, client/server pids, CancelIo(Ex), GetOverlappedResult, DuplicateHandle in and across processes, handles inherited by child processes | kexbases (NamedPipes.c) | B E (pipeprobe.c; Mypal content processes) |
+| dnsapi.dll: DnsQuery_A/W/UTF8 (HOSTS, UDP + TCP retry; A, AAAA, NS, CNAME, PTR, MX, TXT, SRV, SOA, others raw), DnsFree, DnsRecordListFree, DnsQueryConfig (servers), DnsNameCompare, DnsValidateName | net/dnsapi | B E (dnsprobe.c; Mypal's resolver) |
+| GetAdaptersAddresses: GUID-style adapter names | kexrt (misc_api.c) | B E (netprobe.c) |
 | I/O completion ports reporting pipe I/O (status per packet, GetQueuedCompletionStatusEx, SetFileCompletionNotificationModes) | kexbases (CompletionPorts.c) | B E (pipeprobe.c) |
 | Empty names ("" / L"") make unnamed kernel objects, as on NT (mapping, event, mutex, semaphore, waitable timer; A, W, Ex) | kexbases (NamedObjects.c), kexbasen (NamedObjectsW.c), kexrt | B E (mapprobe.c; Mypal's shared memory) |
 | Tcl/Tk 8.6 in WINXP mode (settings.reg) | apilibs/settings.reg | E (apptest python: tkinter window) |
@@ -142,7 +144,7 @@ touchpad), earlier Dell Vostro 1440, Dell Latitude E6410 notes, MSI 848P Neo2-V.
 | VLC 3.0.24 (Qt UI, audio decode, H.264 + DirectDraw) | E (apptest on core2duo, 2026-12-01); no audio device in the VM; needs SSE2 |
 | Python 3.4.4 (MSI files, unpacked) | E (apptest python on core2duo, 2026-12-13: os, hashlib, urandom, threading, json, zlib, sqlite3, ctypes, socket, subprocess, tkinter window) |
 | SDL2 2.32.10 (official SDL2.dll + tests/apps/sdl2test.c) | E (apptest sdl2, 2026-12-13: video/renderer, timers, events, threads, audio subsystem, joysticks) |
-| Mypal 68.14 | E, in setup (build 49): opens with content processes and renders a local page with script (QEMU, 2026-12-14); networking/TLS not checked |
+| Mypal 68.14 | E: content processes, local page, http and https pages from the network (QEMU, 2026-12-14; build 49 lacks dnsapi.dll, so no network there) |
 
 ## Planned, not started
 

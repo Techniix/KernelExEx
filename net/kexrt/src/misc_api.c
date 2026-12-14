@@ -565,7 +565,32 @@ static void layout(arena *ar, IP_ADAPTER_INFO *ai, FIXED_INFO *fi, ULONG flags)
 					prev->Next = aa;
 			}
 			{
-				char *n = astr(ar, loop ? "{loopback}" : i->AdapterName);
+				/* NT names adapters by a GUID, which programs use as the adapter's key;
+				 * 98 gives none: a stable one from the hardware address */
+				char gname[48];
+				const char *an = loop ? "{loopback}" : i->AdapterName;
+				if (!loop && !an[0])
+				{
+					BYTE mac[6] = { 0 };
+					memcpy(mac, i->Address, i->AddressLength < 6 ? i->AddressLength : 6);
+					static const char hx[] = "0123456789ABCDEF";
+					char *g = gname + 10;
+					int k;
+					memcpy(gname, "{4B455845-", 10);
+					for (k = 12; k >= 0; k -= 4)
+						*g++ = hx[(i->Index >> k) & 15];
+					memcpy(g, "-0000-0000-", 11);
+					g += 11;
+					for (k = 0; k < 6; k++)
+					{
+						*g++ = hx[mac[k] >> 4];
+						*g++ = hx[mac[k] & 15];
+					}
+					*g++ = '}';
+					*g = 0;
+					an = gname;
+				}
+				char *n = astr(ar, an);
 				WCHAR *d = wstr(ar, loop ? "Software Loopback Interface 1" : i->Description);
 				WCHAR *f = (flags & GAA_FLAG_SKIP_FRIENDLY_NAME) ? wstr(ar, "") :
 				           wstr(ar, loop ? "Loopback Pseudo-Interface 1" : i->Description);

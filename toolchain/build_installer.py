@@ -46,6 +46,7 @@ LAYOUT = {
     "net-out/winhttp.dll": "net:winhttp.dll",
     "net-out/dbghelp.dll": "net:dbghelp.dll",
     "net-out/normaliz.dll": "net:normaliz.dll",
+    "net-out/dnsapi.dll": "net:dnsapi.dll",
     "net-out/kexrt.dll": "net:kexrt.dll",
     "net-out/xinput1_3.dll": "net:xinput1_3.dll",
     "net-out/kexuni.dll": "net:kexuni.dll",

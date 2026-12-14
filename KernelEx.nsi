@@ -400,9 +400,11 @@ Section "-Install"
   !insertmacro NetModule kextls KEXTLS
   !insertmacro NetModule bcrypt BCRYPT
   !insertmacro NetModule winhttp WINHTTP
-  ;dbghelp (on 98's imagehlp) and normaliz (IdnToAscii): DLLs newer programs import
+  ;dbghelp (on 98's imagehlp), normaliz (IdnToAscii), dnsapi (DnsQuery): DLLs newer
+  ;programs import (98 has none of them)
   !insertmacro NetModule dbghelp DBGHELP
   !insertmacro NetModule normaliz NORMALIZ
+  !insertmacro NetModule dnsapi DNSAPI
   ;api-ms-win-*.dll forwarders for Visual C++ 2015+ programs (net/apisets): the ones such
   ;programs ship cannot load on 9x (fixed address, no relocations)
   SetOutPath "$INSTDIR"
@@ -2502,6 +2504,8 @@ Section "Uninstall"
   DeleteRegValue HKLM "Software\KernelEx\KnownDLLs" "DBGHELP"
   Delete /REBOOTOK "$INSTDIR\normaliz.dll"
   DeleteRegValue HKLM "Software\KernelEx\KnownDLLs" "NORMALIZ"
+  Delete /REBOOTOK "$INSTDIR\dnsapi.dll"
+  DeleteRegValue HKLM "Software\KernelEx\KnownDLLs" "DNSAPI"
   !insertmacro un.KexApiSets
   Delete /REBOOTOK "$INSTDIR\kexrt.dll"
   Delete "$INSTDIR\certs\roots.pem"

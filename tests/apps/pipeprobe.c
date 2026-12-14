@@ -51,6 +51,7 @@ char *strstr(const char *h, const char *n)
 #define NAME_FF L"\\\\.\\pipe\\chrome.kexprobe.1"
 #define NAME_MSG "\\\\.\\pipe\\kexprobe.msg"
 #define NAME_KILL "\\\\.\\pipe\\kexprobe.kill"
+#define NAME_INH "\\\\.\\pipe\\kexprobe.inherit"
 #define NAME_DUP "\\\\.\\pipe\\chrome.kexprobe.dup"
 #define BIG (300 * 1024)
 
@@ -84,7 +85,14 @@ static void fill(BYTE *p, DWORD n, BYTE seed)
 		p[i] = (BYTE) (i * 7 + seed);
 }
 
+static HANDLE spawn_inherit(const char *arg, BOOL inherit);
+
 static HANDLE spawn(const char *arg)
+{
+	return spawn_inherit(arg, FALSE);
+}
+
+static HANDLE spawn_inherit(const char *arg, BOOL inherit)
 {
 	char me[MAX_PATH], cmd[MAX_PATH + 32];
 	STARTUPINFOA si;
@@ -93,7 +101,7 @@ static HANDLE spawn(const char *arg)
 	wsprintfA(cmd, "\"%s\" %s", me, arg);
 	ZeroMemory(&si, sizeof(si));
 	si.cb = sizeof(si);
-	if (!CreateProcessA(NULL, cmd, NULL, NULL, FALSE, 0, NULL, NULL, &si, &pi))
+	if (!CreateProcessA(NULL, cmd, NULL, NULL, inherit, 0, NULL, NULL, &si, &pi))
 		return NULL;
 	CloseHandle(pi.hThread);
 	return pi.hProcess;
@@ -214,6 +222,68 @@ static void dup_part(void)
 	check(!ok && GetLastError() == ERROR_BROKEN_PIPE, "the child closed it: ERROR_BROKEN_PIPE", ok, GetLastError());
 	CloseHandle(c);
 	CloseHandle(child);
+}
+
+/* the child of the inheritance part: its command line names an inherited server end */
+static void inhserver(const char *cmd)
+{
+	const char *p = strstr(cmd, " inhserver ") + 11;
+	DWORD h = 0, n;
+	char buf[32];
+	while (*p >= '0' && *p <= '9')
+		h = h * 10 + (*p++ - '0');
+	if (GetFileType((HANDLE) h) != FILE_TYPE_PIPE)
+		ExitProcess(40);
+	if (!ConnectNamedPipe((HANDLE) h, NULL) && GetLastError() != ERROR_PIPE_CONNECTED)
+		ExitProcess(41);
+	if (!ReadFile((HANDLE) h, buf, sizeof(buf), &n, NULL) || n != 7 || memcmp(buf, "inherit", 7))
+		ExitProcess(42);
+	if (!WriteFile((HANDLE) h, "it works", 8, &n, NULL))
+		ExitProcess(43);
+	FlushFileBuffers((HANDLE) h);
+	ExitProcess(0);
+}
+
+/* what 9x's handle table says about handle h: the object, its type and reference count */
+static void show_handle(const char *what, HANDLE h)
+{
+	BYTE *pdb, *obj = NULL;
+	DWORD *table, i = (DWORD) h / 4;
+	__asm__ volatile ("movl %%fs:0x30, %0" : "=r" (pdb));
+	table = *(DWORD **) (pdb + 0x44);
+	if (table && i < table[0])
+		obj = (BYTE *) table[2 + i * 2];
+	put("  %s: handle %lx flags %lx object %lx type %x refs %x\r\n", what, (DWORD) h,
+		table && i < table[0] ? table[1 + i * 2] : 0, (DWORD) obj, obj ? *(WORD *) obj : 0, obj ? *(WORD *) (obj + 2) : 0);
+}
+
+static void inherit_part(void)
+{
+	SECURITY_ATTRIBUTES sa = { sizeof(sa), NULL, TRUE };
+	HANDLE s, child, c;
+	DWORD n, code = 99;
+	char arg[32], buf[32];
+	BOOL ok;
+	s = CreateNamedPipeA(NAME_INH, PIPE_ACCESS_DUPLEX, PIPE_TYPE_BYTE, 1, 4096, 4096, 0, &sa);
+	check(s != INVALID_HANDLE_VALUE, "CreateNamedPipeA with an inheritable handle", (DWORD) s, GetLastError());
+	wsprintfA(arg, "inhserver %lu", (DWORD) s);
+	show_handle("before the child", s);
+	child = spawn_inherit(arg, TRUE);
+	show_handle("after the child started", s);
+	CloseHandle(s);   /* only the child's copy serves it now */
+	c = CreateFileA(NAME_INH, GENERIC_READ | GENERIC_WRITE, 0, NULL, OPEN_EXISTING, 0, NULL);
+	check(c != INVALID_HANDLE_VALUE, "a client opens the pipe the child inherited", (DWORD) c, GetLastError());
+	ok = WriteFile(c, "inherit", 7, &n, NULL) && ReadFile(c, buf, sizeof(buf), &n, NULL) && n == 8 &&
+		!memcmp(buf, "it works", 8);
+	check(ok, "the child serves it through the inherited handle", n, GetLastError());
+	if (child)
+	{
+		WaitForSingleObject(child, 15000);
+		GetExitCodeProcess(child, &code);
+		CloseHandle(child);
+	}
+	check(code == 0, "the inheriting child's own checks passed (exit code)", code, 0);
+	CloseHandle(c);
 }
 
 static void killme(void)
@@ -444,11 +514,14 @@ void entrypoint(void)
 		killme();
 	if (strstr(cmd, " dupserver"))
 		dupserver();
+	if (strstr(cmd, " inhserver "))
+		inhserver(cmd);
 	out = CreateFileA("C:\\PIPEPROBE.TXT", GENERIC_WRITE, FILE_SHARE_READ, NULL, CREATE_ALWAYS, 0, NULL);
 	firefox_part();
 	message_part();
 	kill_part();
 	dup_part();
+	inherit_part();
 	put("%d failed\r\n", fails);
 	CloseHandle(out);
 	ExitProcess(fails);

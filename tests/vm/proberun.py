@@ -36,7 +36,7 @@ def build(name, plain98):
     sub = ["--subsystem", "windows:4.0", "--major-os-version", "4", "--minor-os-version", "0"] if plain98 \
         else ["--subsystem", "windows"]
     subprocess.run(["ld.lld", "-m", "i386pe", *sub, "-e", "_entrypoint", str(obj), f"-L{SDK}/lib",
-                    "-lkernel32", "-luser32", "-ladvapi32", "-o", str(exe)], check=True)
+                    "-lkernel32", "-luser32", "-ladvapi32", "-lwsock32", "-o", str(exe)], check=True)
     return exe
 
 
@@ -47,13 +47,28 @@ def main():
     files = {f: g for f, g in apptest.FRESH.items() if Path(f).exists()}
     for n in names:
         files[str(build(n, plain98))] = f"C:\\{n.upper()}.EXE"
+    # kextest.lan is the host (10.0.2.2), as in tests/net/tlsvm.py
+    Path("/tmp/proberun-hosts").write_bytes(b"127.0.0.1 localhost\r\n10.0.2.2 kextest.lan\r\n")
+    files["/tmp/proberun-hosts"] = "C:\\WINDOWS\\HOSTS"
     # KEXDBG=1: the debug core (build_core.py --debugcon into /home/claude/build/core-dbg)
     # logs to /tmp/proberun-debugcon.log
     extra = ["-debugcon", "file:/tmp/proberun-debugcon.log"] if os.environ.get("KEXDBG") else []
+    stop_dns = None
+    if "dnsprobe" in names:   # its test DNS server, at 10.0.2.2 for the guest
+        sys.path.insert(0, str(ROOT / "tests/net"))
+        import dnsserver
+        stop_dns = dnsserver.start(53)
     with GuestVM(os.environ.get("PROBE_WORK", "/tmp/proberun"), base=apptest.BASE, files=files, cpu=cpu,
                  extra=extra) as g:
         a = g.wait_agent()
         mode = next((x.split("=", 1)[1] for x in sys.argv if x.startswith("--mode=")), None)
+        # the fresh DLLs' KnownDLLs entries, as setup writes them (apptest.KNOWN); read
+        # when Windows starts
+        Path("/tmp/proberun-known.reg").write_text(apptest.KNOWN.replace("\n", "\r\n"))
+        a.put("/tmp/proberun-known.reg", "C:\\PRKNOWN.REG")
+        a.run("C:\\WINDOWS\\REGEDIT.EXE /s C:\\PRKNOWN.REG", timeout_ms=60000)
+        if not mode:
+            a = g.restart()
         if mode:
             reg = "REGEDIT4\r\n\r\n[HKEY_LOCAL_MACHINE\\Software\\KernelEx\\AppSettings\\Configs]\r\n" + "".join(
                 f'"C:\\\\{n.upper()}.EXE"="{mode}"\r\n' for n in names)
@@ -71,6 +86,8 @@ def main():
             box = apptest.crash_box(a)
             if box:
                 print(box)
+    if stop_dns:
+        stop_dns()
 
 
 if __name__ == "__main__":

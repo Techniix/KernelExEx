@@ -401,8 +401,23 @@ Rules and procedures are in `CLAUDE.md`; this file is facts.
   the last full build (util/prep regenerates the API lists from MAKE_EXPORT comments
   there): after editing apilibs, run a full build.
 - Mypal 68 (2026-12-14, QEMU core2duo, apptest mypal): with content processes (the default)
-  it opens, a content process renders a local page and runs its script ("KexPage 42"),
-  parent and three content processes stay up. Networking and TLS not checked yet.
+  it opens, renders a local page with script, and loads an http page and an https page
+  (a local CA through distribution\policies.json, Certificates.Install) from the host.
+- **Firefox 68 needs dnsapi.dll**: its resolver loads Dnsapi.dll (DnsQuery_A, DnsFree) at
+  start and does not start without it; its DNS service then answers NS_ERROR_OFFLINE
+  (804B0010) for every host, even an IP address, and every page shows "Offline mode".
+  98 has no dnsapi.dll: net/dnsapi is ours (tests/apps/dnsprobe.c). The sandbox's DNS
+  server answers A queries only; tests/net/dnsserver.py on the host serves the other types.
+- 98's GetAdaptersInfo gives adapters no name; NT's names are GUIDs programs use as keys.
+  kexrt makes {4B455845-<index>-0000-0000-<MAC>}.
+- 9x kernel object headers: the type WORD can carry a flag in its top bit (an event read
+  8002h), then the reference count WORD (it counts handles: an inherited handle raises
+  it). Mask the type with 7FFFh.
+- Pipe handles inherited by a child (CreateProcess bInheritHandles) work: NamedPipes.c
+  matches the event object behind an unknown handle against its table; a parent closing
+  its copy before the child uses it leaves the end held (orphan) while the object still
+  has handles, and keeps its view of the buffers mapped (pipeprobe.c, 2026-12-14).
+- MOZ_LOG: "append" keeps the logs of every start of the program in one file.
 - Debugging a program in QEMU: APPTEST_GDB=PORT gives apptest's QEMU a gdb stub. Attach
   only after the test's own restart (a QEMU power cycle or a gdb "kill" ends it; stop gdb
   with SIGKILL). User code is flat (CS base 0): hbreak *linear works; 98's last error is

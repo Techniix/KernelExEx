@@ -16,7 +16,7 @@
 
 BOOL np_is(HANDLE h);
 BOOL np_is_local_name(LPCSTR name);
-HANDLE np_open_client(LPCSTR name, DWORD access, DWORD flags);
+HANDLE np_open_client(LPCSTR name, DWORD access, DWORD flags, LPSECURITY_ATTRIBUTES sa);
 BOOL np_read(HANDLE h, LPVOID buf, DWORD len, LPDWORD done, LPOVERLAPPED ov);
 BOOL np_write(HANDLE h, LPCVOID buf, DWORD len, LPDWORD done, LPOVERLAPPED ov);
 void np_close(HANDLE h);

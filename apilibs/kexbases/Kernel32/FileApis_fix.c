@@ -31,7 +31,7 @@ HANDLE WINAPI CreateFileA_fix(LPCSTR lpFileName, DWORD dwDesiredAccess,
 {
 	/* a local named pipe (\\.\pipe\name): NamedPipes.c; 9x has no local pipe server */
 	if (np_is_local_name(lpFileName))
-		return np_open_client(lpFileName, dwDesiredAccess, dwFlagsAndAttributes);
+		return np_open_client(lpFileName, dwDesiredAccess, dwFlagsAndAttributes, lpSecurityAttributes);
 	/* a directory opened as NT allows (FILE_FLAG_BACKUP_SEMANTICS): 9x cannot, so a
 	 * directory handle from DirHandles.c */
 	if ((dwFlagsAndAttributes & FILE_FLAG_BACKUP_SEMANTICS) && lpFileName &&

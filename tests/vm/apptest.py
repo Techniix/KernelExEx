@@ -62,6 +62,7 @@ FRESH = {  # built file -> installed path
     "/home/claude/build/win9x/bcrypt.dll": "C:\\WINDOWS\\KernelEx\\bcrypt.dll",
     "/home/claude/build/win9x/winhttp.dll": "C:\\WINDOWS\\KernelEx\\winhttp.dll",
     "/home/claude/build/win9x/normaliz.dll": "C:\\WINDOWS\\KernelEx\\normaliz.dll",
+    "/home/claude/build/win9x/dnsapi.dll": "C:\\WINDOWS\\KernelEx\\dnsapi.dll",
     "/home/claude/build/core/auxiliary/psapi.dll": "C:\\WINDOWS\\KernelEx\\psapi.dll",
     "/home/claude/build/core/auxiliary/uxtheme.dll": "C:\\WINDOWS\\KernelEx\\uxtheme.dll",
     "/home/claude/build/core/auxiliary/wtsapi32.dll": "C:\\WINDOWS\\KernelEx\\wtsapi32.dll",
@@ -89,6 +90,7 @@ KNOWN = """REGEDIT4
 [HKEY_LOCAL_MACHINE\\Software\\KernelEx\\KnownDLLs]
 "DBGHELP"="DBGHELP.DLL"
 "NORMALIZ"="NORMALIZ.DLL"
+"DNSAPI"="DNSAPI.DLL"
 """ + "".join(f'"{f.stem.upper()}"="apisets\\\\{f.name}"\n' for f in sorted(APISETS.glob("api-ms-win-*.dll"))) + """
 [HKEY_LOCAL_MACHINE\\Software\\KernelEx\\AppSettings\\Configs]
 "*\\\\DLLLOAD.EXE"="WINXP"
@@ -196,6 +198,88 @@ def test_npp(a):
     a.kill("notepad++.exe")
 
 
+
+def net_servers():
+    """an http (8780) and an https (8781, kextest.lan, from a local test CA) server on the
+    host, which the guest reaches as 10.0.2.2 (QEMU user networking); each page's script
+    puts "<name> 42" in the title. Returns (CA certificate PEM path, stop function)."""
+    import datetime
+    import http.server
+    import ssl
+    import tempfile
+    import threading
+    from cryptography import x509
+    from cryptography.hazmat.primitives import hashes, serialization
+    from cryptography.hazmat.primitives.asymmetric import ec
+    from cryptography.x509.oid import NameOID
+    tmp = Path(tempfile.mkdtemp(prefix="apptest-net-"))
+    now = datetime.datetime.now(datetime.timezone.utc)
+
+    def cert(cn, issuer=None, ca=False):
+        key = ec.generate_private_key(ec.SECP256R1())
+        name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, cn)])
+        b = (x509.CertificateBuilder().subject_name(name).issuer_name(issuer[0].subject if issuer else name)
+             .public_key(key.public_key()).serial_number(x509.random_serial_number())
+             # from two days ago: the guest's clock may run hours behind the host's
+             .not_valid_before(now - datetime.timedelta(days=2)).not_valid_after(now + datetime.timedelta(days=30)))
+        if ca:
+            b = b.add_extension(x509.BasicConstraints(ca=True, path_length=None), critical=True)
+            b = b.add_extension(x509.KeyUsage(False, False, False, False, False, True, True, False, False),
+                                critical=True)
+        else:
+            b = b.add_extension(x509.SubjectAlternativeName([x509.DNSName(cn)]), critical=False)
+        return b.sign(issuer[1] if issuer else key, hashes.SHA256()), key
+
+    ca = cert("KernelExEx test CA", ca=True)
+    srv = cert("kextest.lan", ca)
+    (tmp / "ca.pem").write_bytes(ca[0].public_bytes(serialization.Encoding.PEM))
+    (tmp / "srv.pem").write_bytes(srv[0].public_bytes(serialization.Encoding.PEM))
+    (tmp / "srv.key").write_bytes(srv[1].private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8,
+                                                       serialization.NoEncryption()))
+
+    class Page(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            name = "KexTLS" if isinstance(self.connection, ssl.SSLSocket) else "KexNet"
+            body = (f"<html><head><title>{name}</title></head><body style='background:#3060c0'>"
+                    f"<h1 style='color:white'>{name} over the network</h1>"
+                    f"<script>document.title='{name} '+(6*7);</script></body></html>").encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, *a):
+            pass
+
+    plain = http.server.ThreadingHTTPServer(("0.0.0.0", 8780), Page)
+    tls = http.server.ThreadingHTTPServer(("0.0.0.0", 8781), Page)
+    ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    ctx.load_cert_chain(tmp / "srv.pem", tmp / "srv.key")
+    tls.socket = ctx.wrap_socket(tls.socket, server_side=True)
+    for s in (plain, tls):
+        threading.Thread(target=s.serve_forever, daemon=True).start()
+
+    def stop():
+        for s in (plain, tls):
+            s.shutdown()
+            s.server_close()
+    return tmp / "ca.pem", stop
+
+
+def mypal_page(a, exe, url, want, shot_name):
+    """open url in a fresh Mypal; (title found, window text)"""
+    code, _ = a.run(f"{exe} {url}", timeout_ms=60000)
+    for _ in range(12):
+        time.sleep(10)
+        w = a.windows()
+        if want in w or crash_box(a):
+            break
+    shot(shot_name)
+    a.kill("mypal.exe")
+    time.sleep(5)
+    return want in w and not crash_box(a), w
+
 def test_mypal(a):
     exe = "C:\\MYPAL\\mypal.exe"
     try:
@@ -226,6 +310,24 @@ def test_mypal(a):
         for pid, parent, threads, path in a.processes():   # content processes: mypal.exe -contentproc
             if "MYPAL" in path.upper():
                 print(f"  process {pid:08x} parent {parent:08x} threads {threads} {path}")
+        a.kill("mypal.exe")
+        # the network: http, then https with a certificate from a CA given to Mypal
+        # through Firefox's enterprise policies (distribution\policies.json)
+        ca, stop = net_servers()
+        try:
+            a.put(str(ca), "C:\\KEXCA.PEM")
+            Path("/tmp/apptest-policies.json").write_text(
+                '{"policies": {"Certificates": {"Install": ["C:\\\\KEXCA.PEM"]}}}\n')
+            a.run("C:\\COMMAND.COM /C MD C:\\MYPAL\\DISTRIBUTION", timeout_ms=30000)
+            a.put("/tmp/apptest-policies.json", "C:\\MYPAL\\distribution\\policies.json")
+            Path("/tmp/apptest-hosts").write_bytes(b"127.0.0.1 localhost\r\n10.0.2.2 kextest.lan\r\n")
+            a.put("/tmp/apptest-hosts", "C:\\WINDOWS\\HOSTS")
+            ok, w = mypal_page(a, exe, "http://10.0.2.2:8780/", "KexNet 42", "mypal-http")
+            check("Mypal 68 loads an http page from the network", ok, w[:1500])
+            ok, w = mypal_page(a, exe, "https://kextest.lan:8781/", "KexTLS 42", "mypal-https")
+            check("Mypal 68 loads an https page (TLS, local CA)", ok, w[:1500])
+        finally:
+            stop()
         if os.environ.get("MYPAL_MOZLOG"):   # Mozilla's own log (MOZ_LOG) of both processes
             out = Path("/tmp/apptest-mozlog")
             out.mkdir(exist_ok=True)
@@ -234,7 +336,6 @@ def test_mypal(a):
                 if n.upper().startswith("MOZLOG"):
                     (out / n).write_bytes(a.get("C:\\" + n))
                     print("MOZ_LOG:", out / n)
-        a.kill("mypal.exe")
     if APIHOOK:   # the API logs, to /tmp/apptest-apilog
         out = Path("/tmp/apptest-apilog")
         out.mkdir(exist_ok=True)

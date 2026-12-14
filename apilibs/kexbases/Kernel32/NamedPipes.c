@@ -56,9 +56,14 @@
  *    processes; it closes when the last one does. A handle given to another process is
  *    taken up there the first time that process uses it.
  *
- * Not yet: pipe handles inherited by a child process (bInheritHandles), ReadFileEx/
- * WriteFileEx completion routines, remote clients (other machines still go to 9x's own
- * client, \\server\pipe\name).
+ *  - A pipe handle a child process inherits (an inheritable handle, CreateProcess with
+ *    bInheritHandles) works there too: 9x's kernel objects are global, and the shared
+ *    table below remembers which event objects are pipe handles. A process meeting a
+ *    handle it does not know looks up the object behind it in its own handle table
+ *    (PDB+44h); a match is a copy of that pipe end, however it got there.
+ *
+ * Not yet: ReadFileEx/WriteFileEx completion routines, remote clients (other machines
+ * still go to 9x's own client, \\server\pipe\name).
  */
 
 #include <windows.h>
@@ -92,6 +97,7 @@
 enum { NPS_FREE, NPS_LISTENING, NPS_CONNECTED, NPS_CLOSING, NPS_DISCONNECTED };
 enum { OP_READ, OP_WRITE, OP_CONNECT, OP_FLUSH };
 #define PENDING 0xFFFFFFFF
+#define NP_ORPHAN 0xFFFFFFFF   /* an owner "pid": handles in a process not known yet */
 
 /* ---------------- shared state (one copy for all processes) ---------------- */
 
@@ -112,6 +118,8 @@ typedef struct
 	DWORD openmode, pipemode, maxinst, bufsize, timeout;
 	DWORD own[2][4];        /* processes holding the server end, the client end */
 	LONG cnt[2][4];         /* their handles to it; an end with none is closed */
+	PVOID orphan[2];        /* owner NP_ORPHAN: the event object whose other handles hold the
+	                         * end (inherited, not used yet by the process that has them) */
 	char map[32];           /* the buffers' mapping */
 } NPINST;
 
@@ -136,6 +144,23 @@ typedef struct
 #define NP_XFER_MAX 64
 static NPXFER npx[NP_XFER_MAX];
 static LONG np_xfers;
+
+/* the kernel objects (events) behind pipe handles, for handles that reach another
+ * process by inheritance */
+typedef struct
+{
+	PVOID obj;              /* NULL: free */
+	LONG refs;              /* handles to it known here */
+	int inst;
+	DWORD gen, conn;
+	int side;
+	DWORD flags, access;
+	BOOL readmsg, nowait;
+} NPOBJ;
+
+#define NP_OBJ_MAX 256
+static NPOBJ npo[NP_OBJ_MAX];
+static LONG np_objs;
 
 typedef struct NPH NPH;
 typedef struct NPOP NPOP;
@@ -165,6 +190,7 @@ struct NPH
 	HANDLE port;
 	ULONG_PTR key;
 	UCHAR notify;           /* SetFileCompletionNotificationModes */
+	PVOID obj;              /* the event object behind h */
 };
 
 struct NPOP
@@ -332,7 +358,7 @@ static void wake_side(NPINST* in, int side)
 {
 	int i;
 	for (i = 0; i < 4; i++)
-		if (in->own[side][i])
+		if (in->own[side][i] && in->own[side][i] != NP_ORPHAN)
 			wake_pid(in->own[side][i]);
 }
 
@@ -344,6 +370,87 @@ static void maybe_free(NPINST* in)
 		in->state = NPS_FREE;
 		in->gen++;
 	}
+}
+
+/* the kernel object behind this process's handle h (9x: PDB+44h, the handle table:
+ * a count, then {flags, object} per handle, handle = index * 4), if it is an event */
+static PVOID handle_object(HANDLE h)
+{
+	BYTE* pdb;
+	DWORD *table, i = (DWORD) h / 4;
+	BYTE* obj;
+	if (!h || ((DWORD) h & 3) || h == INVALID_HANDLE_VALUE)
+		return NULL;
+	__asm__ volatile ("movl %%fs:0x30, %0" : "=r" (pdb));
+	table = *(DWORD**) (pdb + 0x44);
+	if (!table || IsBadReadPtr(table, 4) || i >= table[0] || IsBadReadPtr(table + 1 + i * 2, 8))
+		return NULL;
+	obj = (BYTE*) table[2 + i * 2];
+	if (!obj || IsBadReadPtr(obj, 2) || (*(WORD*) obj & 0x7FFF) != 2)   /* WIN98_K32OBJ_EVENT (the top bit is a flag: 8002h) */
+		return NULL;
+	return obj;
+}
+
+/* an orphaned end's event object still has handles (9x object header: WORD type, WORD
+ * reference count) */
+static BOOL orphan_ok(NPINST* in, int side)
+{
+	BYTE* o = (BYTE*) in->orphan[side];
+	return o && !IsBadReadPtr(o, 4) && (*(WORD*) o & 0x7FFF) == 2 && *(WORD*) (o + 2) > 0;
+}
+
+/* this owner of a side is gone (pid ended, or an orphan whose handles are gone) */
+static BOOL owner_gone(NPINST* in, int side, DWORD pid)
+{
+	return pid == NP_ORPHAN ? !orphan_ok(in, side) : !process_alive(pid);
+}
+
+/* a handle entry's object is remembered (global lock held) */
+static void obj_add(NPH* ph)
+{
+	int i, free = -1;
+	if (!ph->obj)
+		return;
+	for (i = 0; i < NP_OBJ_MAX; i++)
+	{
+		if (npo[i].obj == ph->obj)
+		{
+			npo[i].refs++;
+			return;
+		}
+		if (free < 0 && !npo[i].obj)
+			free = i;
+	}
+	if (free < 0)
+		return;
+	npo[free].obj = ph->obj;
+	npo[free].refs = 1;
+	npo[free].inst = ph->inst;
+	npo[free].gen = ph->gen;
+	npo[free].conn = ph->conn;
+	npo[free].side = ph->side;
+	npo[free].flags = ph->flags;
+	npo[free].access = ph->access;
+	npo[free].readmsg = ph->readmsg;
+	npo[free].nowait = ph->nowait;
+	InterlockedIncrement(&np_objs);
+}
+
+static void obj_del(PVOID obj)
+{
+	int i;
+	if (!obj)
+		return;
+	for (i = 0; i < NP_OBJ_MAX; i++)
+		if (npo[i].obj == obj)
+		{
+			if (--npo[i].refs <= 0)
+			{
+				npo[i].obj = NULL;
+				InterlockedDecrement(&np_objs);
+			}
+			return;
+		}
 }
 
 /* this process's context; created if create. An entry is only trusted if the memory it
@@ -411,7 +518,7 @@ static NPH* lookup(NPCTX** pc, HANDLE h);
 BOOL np_is(HANDLE h)
 {
 	NPCTX* c;
-	if ((!np_handles && !np_xfers) || !h || h == INVALID_HANDLE_VALUE)
+	if ((!np_handles && !np_xfers && !np_objs) || !h || h == INVALID_HANDLE_VALUE)
 		return FALSE;
 	return lookup(&c, h) != NULL;
 }
@@ -718,7 +825,7 @@ static void check_peers(NPCTX* c)
 		n = in->gen == ph->gen ? end_pids(in, 1 - ph->side, other) : 0;
 		np_unlock();
 		for (i = 0; i < n; i++)
-			if (!process_alive(other[i]))
+			if (owner_gone(in, 1 - ph->side, other[i]))
 			{
 				int k;
 				np_lock();
@@ -927,12 +1034,14 @@ static BOOL start_op(NPCTX* c, NPH* ph, int kind, BYTE* buf, DWORD len, LPDWORD 
 
 /* a handle entry for an end: a new event handle, or h (a duplicated one); map: a
  * handle to the buffers' mapping to use, else it is opened by name */
-static NPH* add_handle_h(NPCTX* c, int inst, int side, DWORD flags, DWORD access, HANDLE h, HANDLE map)
+static NPH* add_handle_h(NPCTX* c, int inst, int side, DWORD flags, DWORD access, HANDLE h, HANDLE map,
+	BOOL inherit)
 {
+	SECURITY_ATTRIBUTES sa = { sizeof(sa), NULL, inherit };
 	NPH* ph = (NPH*) HeapAlloc(GetProcessHeap(), HEAP_ZERO_MEMORY, sizeof(NPH));
 	if (!ph)
 		return NULL;
-	ph->h = h ? h : CreateEventA(NULL, TRUE, TRUE, NULL);
+	ph->h = h ? h : CreateEventA(&sa, TRUE, TRUE, NULL);
 	if (!ph->h)
 	{
 		HeapFree(GetProcessHeap(), 0, ph);
@@ -957,6 +1066,7 @@ static NPH* add_handle_h(NPCTX* c, int inst, int side, DWORD flags, DWORD access
 		HeapFree(GetProcessHeap(), 0, ph);
 		return NULL;
 	}
+	ph->obj = handle_object(ph->h);
 	EnterCriticalSection(&c->cs);
 	ph->next = c->handles;
 	c->handles = ph;
@@ -965,9 +1075,16 @@ static NPH* add_handle_h(NPCTX* c, int inst, int side, DWORD flags, DWORD access
 	return ph;
 }
 
-static NPH* add_handle(NPCTX* c, int inst, int side, DWORD flags, DWORD access)
+static NPH* add_handle(NPCTX* c, int inst, int side, DWORD flags, DWORD access, BOOL inherit)
 {
-	return add_handle_h(c, inst, side, flags, access, NULL, NULL);
+	NPH* ph = add_handle_h(c, inst, side, flags, access, NULL, NULL, inherit);
+	if (ph)
+	{
+		np_lock();
+		obj_add(ph);
+		np_unlock();
+	}
+	return ph;
 }
 
 /* h was given to this process by DuplicateHandle in another: take it up */
@@ -991,31 +1108,105 @@ static NPH* adopt(NPCTX* c, HANDLE h)
 	np_unlock();
 	if (!found)
 		return NULL;
-	ph = add_handle_h(c, x.inst, x.side, x.flags, x.access, h, x.map);
+	ph = add_handle_h(c, x.inst, x.side, x.flags, x.access, h, x.map, FALSE);
 	if (!ph)
 		return NULL;
 	ph->gen = x.gen;   /* the end as it was handed over (owners were counted then) */
 	ph->conn = x.conn;
 	ph->readmsg = x.readmsg;
 	ph->nowait = x.nowait;
+	np_lock();
+	obj_add(ph);
+	np_unlock();
+	return ph;
+}
+
+/* h is not known here: an inherited (or otherwise copied) pipe handle? */
+static NPH* adopt_obj(NPCTX** pc, HANDLE h)
+{
+	PVOID obj = handle_object(h);
+	NPOBJ o;
+	NPCTX* c;
+	NPH* ph;
+	int i;
+	BOOL found = FALSE;
+	if (!obj)
+		return NULL;
+	np_lock();
+	for (i = 0; i < NP_OBJ_MAX; i++)
+		if (npo[i].obj == obj)
+		{
+			o = npo[i];
+			/* only for a live end (a freed event's memory can hold a new object) */
+			found = npi[o.inst].gen == o.gen && end_open(&npi[o.inst], o.side);
+			if (!found)
+			{
+				npo[i].obj = NULL;
+				InterlockedDecrement(&np_objs);
+			}
+			break;
+		}
+	if (found)
+	{
+		NPINST* in = &npi[o.inst];
+		int k;
+		end_add(in, o.side, GetCurrentProcessId());
+		for (k = 0; k < 4; k++)
+			if (in->own[o.side][k] == NP_ORPHAN && in->orphan[o.side] == obj)
+			{
+				/* this process takes over from the handle that held it */
+				int j;
+				BOOL more = FALSE;
+				end_del(in, o.side, NP_ORPHAN);
+				for (j = 0; j < 4; j++)
+					more |= in->own[o.side][j] == NP_ORPHAN;
+				if (!more)
+					in->orphan[o.side] = NULL;
+				obj_del(obj);
+				break;
+			}
+	}
+	np_unlock();
+	if (!found)
+		return NULL;
+	c = get_ctx(TRUE);
+	ph = c ? add_handle_h(c, o.inst, o.side, o.flags, o.access, h, NULL, FALSE) : NULL;
+	if (!ph)
+	{
+		np_lock();
+		end_del(&npi[o.inst], o.side, GetCurrentProcessId());
+		np_unlock();
+		return NULL;
+	}
+	ph->gen = o.gen;
+	ph->conn = o.conn;
+	ph->readmsg = o.readmsg;
+	ph->nowait = o.nowait;
+	np_lock();
+	obj_add(ph);
+	np_unlock();
+	*pc = c;
 	return ph;
 }
 
 static NPH* lookup(NPCTX** pc, HANDLE h)
 {
 	NPCTX* c;
-	NPH* ph;
-	if (!np_handles && !np_xfers)
+	NPH* ph = NULL;
+	if (!np_handles && !np_xfers && !np_objs)
 		return NULL;
 	c = get_ctx(np_xfers != 0);
-	if (!c)
-		return NULL;
-	EnterCriticalSection(&c->cs);
-	ph = find_handle(c, h);
-	LeaveCriticalSection(&c->cs);
-	if (!ph && np_xfers)
-		ph = adopt(c, h);
-	*pc = c;
+	if (c)
+	{
+		EnterCriticalSection(&c->cs);
+		ph = find_handle(c, h);
+		LeaveCriticalSection(&c->cs);
+		if (!ph && np_xfers)
+			ph = adopt(c, h);
+		*pc = c;
+	}
+	if (!ph && np_objs)
+		ph = adopt_obj(pc, h);
 	return ph;
 }
 
@@ -1034,7 +1225,7 @@ static int count_instances(LPCSTR name, int* first)
 			int s, k;
 			for (s = 0; s < 2; s++)
 				for (k = 0; k < 4; k++)
-					if (in->own[s][k] && !process_alive(in->own[s][k]))
+					if (in->own[s][k] && owner_gone(in, s, in->own[s][k]))
 						in->own[s][k] = in->cnt[s][k] = 0;
 		}
 		maybe_free(in);
@@ -1058,8 +1249,6 @@ HANDLE WINAPI CreateNamedPipeA_new(LPCSTR name, DWORD openmode, DWORD pipemode, 
 	int i, first, slot = -1;
 	DWORD size, n;
 	HANDLE map;
-	(void) sa;
-
 	if (!np_is_local_name(name))
 	{
 		SetLastError(ERROR_INVALID_NAME);
@@ -1138,7 +1327,7 @@ HANDLE WINAPI CreateNamedPipeA_new(LPCSTR name, DWORD openmode, DWORD pipemode, 
 			UnmapViewOfFile((BYTE*) r - sizeof(RING) - size);
 		}
 	}
-	ph = map ? add_handle(c, slot, 0, openmode, 0) : NULL;
+	ph = map ? add_handle(c, slot, 0, openmode, 0, sa && sa->bInheritHandle) : NULL;
 	if (map)
 		CloseHandle(map);   /* each end keeps its own handle to it */
 	if (!ph)
@@ -1163,7 +1352,7 @@ HANDLE WINAPI CreateNamedPipeW_new(LPCWSTR nameW, DWORD openmode, DWORD pipemode
 }
 
 /* CreateFile on \\.\pipe\name (from CreateFileA_fix) */
-HANDLE np_open_client(LPCSTR name, DWORD access, DWORD flags)
+HANDLE np_open_client(LPCSTR name, DWORD access, DWORD flags, LPSECURITY_ATTRIBUTES sa)
 {
 	NPCTX* c;
 	NPH* ph;
@@ -1220,7 +1409,7 @@ HANDLE np_open_client(LPCSTR name, DWORD access, DWORD flags)
 	}
 	np_unlock();
 
-	ph = add_handle(c, slot, 1, flags, access);
+	ph = add_handle(c, slot, 1, flags, access, sa && sa->bInheritHandle);
 	if (!ph)
 	{
 		np_lock();
@@ -1258,6 +1447,7 @@ static int cancel_ops(NPCTX* c, NPH* ph, DWORD tid, LPOVERLAPPED ov)
 /* CloseHandle on a pipe handle (from CloseHandle_new, before the event is closed) */
 void np_close(HANDLE h)
 {
+	BOOL shared;
 	NPCTX* c;
 	NPH *ph, **pp;
 	DWORD peer = 0;
@@ -1275,7 +1465,19 @@ void np_close(HANDLE h)
 	LeaveCriticalSection(&c->cs);
 
 	np_lock();
-	if (npi[ph->inst].gen == ph->gen && (npi[ph->inst].conn == ph->conn || ph->side == 0))
+	shared = npi[ph->inst].gen == ph->gen && ph->obj && !IsBadReadPtr(ph->obj, 4) &&
+		*(WORD*) ((BYTE*) ph->obj + 2) > 1;
+	if (shared)
+	{
+		/* other handles to this event exist (a child inherited it): the end stays open,
+		 * held for them, and the object stays known */
+		end_del(&npi[ph->inst], ph->side, GetCurrentProcessId());
+		end_add(&npi[ph->inst], ph->side, NP_ORPHAN);
+		npi[ph->inst].orphan[ph->side] = ph->obj;
+	}
+	else
+		obj_del(ph->obj);
+	if (!shared && npi[ph->inst].gen == ph->gen && (npi[ph->inst].conn == ph->conn || ph->side == 0))
 	{
 		NPINST* in = &npi[ph->inst];
 		end_del(in, ph->side, GetCurrentProcessId());
@@ -1289,8 +1491,11 @@ void np_close(HANDLE h)
 	}
 	np_unlock();
 	(void) peer;
-	UnmapViewOfFile(ph->view);
-	CloseHandle(ph->map);
+	if (!shared)   /* else the buffers stay mapped here until the inheriting process has them */
+	{
+		UnmapViewOfFile(ph->view);
+		CloseHandle(ph->map);
+	}
 	HeapFree(GetProcessHeap(), 0, ph);
 	InterlockedDecrement(&np_handles);
 }
@@ -1367,7 +1572,7 @@ BOOL WINAPI DuplicateHandle_new(HANDLE srcproc, HANDLE src, HANDLE dstproc, LPHA
 	HANDLE out = NULL;
 	NPH copy;
 
-	if ((np_handles || np_xfers) && GetProcessId_new(srcproc) == me)
+	if ((np_handles || np_xfers || np_objs) && GetProcessId_new(srcproc) == me)
 		ph = lookup(&c, src);
 	if (!ph)
 		return DuplicateHandle(srcproc, src, dstproc, dst, access, inherit, options);
@@ -1401,13 +1606,16 @@ BOOL WINAPI DuplicateHandle_new(HANDLE srcproc, HANDLE src, HANDLE dstproc, LPHA
 
 	if (target == me)
 	{
-		NPH* nh = add_handle_h(c, copy.inst, copy.side, copy.flags, copy.access, out, NULL);
+		NPH* nh = add_handle_h(c, copy.inst, copy.side, copy.flags, copy.access, out, NULL, FALSE);
 		if (nh)
 		{
 			nh->gen = copy.gen;
 			nh->conn = copy.conn;
 			nh->readmsg = copy.readmsg;
 			nh->nowait = copy.nowait;
+			np_lock();
+			obj_add(nh);
+			np_unlock();
 		}
 	}
 	else
@@ -1451,6 +1659,7 @@ BOOL WINAPI DuplicateHandle_new(HANDLE srcproc, HANDLE src, HANDLE dstproc, LPHA
 		np_lock();
 		if (npi[copy.inst].gen == copy.gen)
 			end_del(&npi[copy.inst], copy.side, me);
+		obj_del(ph->obj);
 		np_unlock();
 		UnmapViewOfFile(ph->view);
 		CloseHandle(ph->map);
@@ -1743,12 +1952,12 @@ BOOL WINAPI CallNamedPipeA_new(LPCSTR name, LPVOID in, DWORD inlen, LPVOID out, 
 	BOOL r;
 	if (!np_is_local_name(name))
 		return CallNamedPipeA(name, in, inlen, out, outlen, read, timeout);
-	h = np_open_client(name, GENERIC_READ | GENERIC_WRITE, 0);
+	h = np_open_client(name, GENERIC_READ | GENERIC_WRITE, 0, NULL);
 	if (h == INVALID_HANDLE_VALUE && GetLastError() == ERROR_PIPE_BUSY)
 	{
 		if (!WaitNamedPipeA_new(name, timeout))
 			return FALSE;
-		h = np_open_client(name, GENERIC_READ | GENERIC_WRITE, 0);
+		h = np_open_client(name, GENERIC_READ | GENERIC_WRITE, 0, NULL);
 	}
 	if (h == INVALID_HANDLE_VALUE)
 		return FALSE;
@@ -1918,6 +2127,7 @@ void np_process_detach(void)
 			DWORD peer = 0;
 			NPINST* in = &npi[ph->inst];
 			np_lock();
+			obj_del(ph->obj);
 			if (in->gen == ph->gen && (in->conn == ph->conn || ph->side == 0))
 			{
 				end_del(in, ph->side, pid);
