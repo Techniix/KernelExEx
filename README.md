@@ -7,6 +7,7 @@ Each build links to the `main` commit it was built from. The newest build is at 
 
 | Build | Zip | Source | What's new |
 |---|---|---|---|
+| 50 | [KernelExEx-1.0.0-testbuild50.zip](KernelExEx-1.0.0-testbuild50.zip) | [4a1c83f](https://github.com/Techniix/kernelexex/commit/4a1c83f4eb3a84526846ad6514aa735aa8bddcf4) | Mypal 68 loads web pages over the network, https included (new dnsapi.dll: DnsQuery over Winsock); pipe handles inherited by child processes, ReadFileEx/WriteFileEx on pipes; GUID-style adapter names |
 | 49 | [KernelExEx-1.0.0-testbuild49.zip](KernelExEx-1.0.0-testbuild49.zip) | [2929ad3](https://github.com/Techniix/kernelexex/commit/2929ad3335bbe387e3bbc12a3932b8ba07ccd72c) | Mypal 68 runs with its content processes (local named pipes, completion ports, DuplicateHandle of pipes, empty object names, NtQuerySection); Python's tkinter works; KernelEx core heap enlarged |
 | 48 | [KernelExEx-1.0.0-testbuild48.zip](KernelExEx-1.0.0-testbuild48.zip) | [187aaaa](https://github.com/Techniix/kernelexex/commit/187aaaaaabd2f7573af4ebcff976b250d2054fcc) | USB Audio 2.0 driver built from source; Python 3.4 and SDL2 programs run (directory handles, handle inheritance, Windows 98 answers for VerifyVersionInfo); the USB stick maker carries this build's setup; tested in the emulator only. |
 | 47 | [KernelExEx-1.0.0-testbuild47.zip](KernelExEx-1.0.0-testbuild47.zip) | [37d735d](https://github.com/Techniix/KernelExEx/commit/37d735de4e476ccf333911fe30de9eba8eed6703) | USB floppy drives (kexumass CBI); webcam, MIDI and libusb drivers built from source |
