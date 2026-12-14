@@ -9,7 +9,8 @@ USB webcam/MIDI/floppy/UAC2 audio, Mypal with real sites: build 50).
 
 Next, in order:
 1. Mypal 68 loads http and https pages from the network in QEMU (build 50 as installed:
-   apptest NOFRESH, 35/35). Next: video/audio in Mypal, real sites on the E6510.
+   apptest NOFRESH, 35/35); WebM video plays (VP8, VP8 + Vorbis). Next: sound output
+   (a sound device in the test VM: ES1370/AC97 or our HDA), real sites on the E6510.
    Pipes: all NamedPipes.c gaps closed except remote (other-machine) clients.
 2. Done 2026-12-13: Python tkinter (Tcl 8.6 in WINXP mode), appcheck --mode.
 3. 86Box: works end to end now (settled image /home/claude/vm/settled-86box.img from

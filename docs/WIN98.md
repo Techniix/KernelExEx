@@ -588,3 +588,7 @@ Rules and procedures are in `CLAUDE.md`; this file is facts.
 - 86Box has no CPU with SSE: its newest families are Pentium II, Celeron (Mendocino) and
   VIA C3 (Samuel). SDL2 2.32 (SSE), Mypal (SSE2) and other SSE programs are tested in QEMU
   only; apptest --emu=86box runs the others there (image from tests/vm/kexbase86.py).
+- Mypal 68 plays WebM video (VP8, and VP8 + Vorbis without a sound card) in QEMU
+  (apptest mypal, 2026-12-14). Sound output not checked yet (the test VMs have no sound
+  device). Killing Firefox between runs counts as start-up crashes: after a few it opens
+  its Safe Mode prompt; MOZ_DISABLE_AUTO_SAFE_MODE=1 stops that in tests.

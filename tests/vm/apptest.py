@@ -237,9 +237,41 @@ def net_servers():
     (tmp / "srv.key").write_bytes(srv[1].private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8,
                                                        serialization.NoEncryption()))
 
+    # media: a 4 s VP8 clip without sound, and one with Vorbis sound (WebM; Firefox decodes
+    # both itself). The page's title says when playback has passed one second.
+    media = {}
+    for n, a in (("v.webm", ["-an"]), ("av.webm", ["-f", "lavfi", "-i", "sine=frequency=440:duration=4",
+                                                    "-c:a", "libvorbis"])):
+        f = tmp / n
+        subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-f", "lavfi", "-i", "testsrc=size=320x240:rate=25:duration=4"]
+                       + (a if n == "av.webm" else []) + ["-c:v", "libvpx", "-b:v", "300k"]
+                       + (["-an"] if n == "v.webm" else []) + [str(f)], check=True)
+        media["/" + n] = f.read_bytes()
+
+    def video_page(src):
+        return (f"<html><head><title>KexVideo</title></head><body style='background:#202020'>"
+                f"<video id='v' src='{src}' autoplay muted width='320' height='240'></video>"
+                "<script>var v=document.getElementById('v');"
+                "v.addEventListener('timeupdate',function(){if(v.currentTime>1)document.title='KexVideo '+(6*7);});"
+                "v.addEventListener('error',function(){document.title='KexVideo error '+(v.error?v.error.code:'?');});"
+                "</script></body></html>").encode()
+
     class Page(http.server.BaseHTTPRequestHandler):
         def do_GET(self):
             name = "KexTLS" if isinstance(self.connection, ssl.SSLSocket) else "KexNet"
+            if self.path in media:
+                body, ctype = media[self.path], "video/webm"
+            elif self.path in ("/video", "/avideo"):
+                body, ctype = video_page("/v.webm" if self.path == "/video" else "/av.webm"), "text/html"
+            else:
+                body, ctype = None, "text/html"
+            if body is not None:
+                self.send_response(200)
+                self.send_header("Content-Type", ctype)
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+                return
             body = (f"<html><head><title>{name}</title></head><body style='background:#3060c0'>"
                     f"<h1 style='color:white'>{name} over the network</h1>"
                     f"<script>document.title='{name} '+(6*7);</script></body></html>").encode()
@@ -326,6 +358,10 @@ def test_mypal(a):
             check("Mypal 68 loads an http page from the network", ok, w[:1500])
             ok, w = mypal_page(a, exe, "https://kextest.lan:8781/", "KexTLS 42", "mypal-https")
             check("Mypal 68 loads an https page (TLS, local CA)", ok, w[:1500])
+            ok, w = mypal_page(a, exe, "http://10.0.2.2:8780/video", "KexVideo 42", "mypal-video")
+            check("Mypal 68 plays a VP8 video (WebM)", ok, w[:1500])
+            ok, w = mypal_page(a, exe, "http://10.0.2.2:8780/avideo", "KexVideo 42", "mypal-avideo")
+            check("Mypal 68 plays a VP8 + Vorbis video (no sound card in the VM)", ok, w[:1500])
         finally:
             stop()
         if os.environ.get("MYPAL_MOZLOG"):   # Mozilla's own log (MOZ_LOG) of both processes
@@ -600,9 +636,13 @@ def main():
     if os.environ.get("APPTEST_GDB"):   # QEMU's gdb stub on this TCP port (Windows keeps running)
         extra += ["-gdb", f"tcp:127.0.0.1:{os.environ['APPTEST_GDB']}"]
     env = None
+    if "mypal" in which:
+        # the test ends Mypal by killing it, which Firefox counts as start-up crashes: after a
+        # few it opens its Safe Mode prompt instead of the page
+        env = {"MOZ_DISABLE_AUTO_SAFE_MODE": "1"}
     if "mypal" in which and os.environ.get("MYPAL_E10S") == "0":
         # one process: content in the main process (Firefox 68 honours this variable)
-        env = {"MOZ_FORCE_DISABLE_E10S": "1"}
+        env = dict(env, MOZ_FORCE_DISABLE_E10S="1")
     if "mypal" in which and os.environ.get("MYPAL_MOZLOG"):
         env = dict(env or {}, MOZ_LOG=os.environ["MYPAL_MOZLOG"], MOZ_LOG_FILE="C:\\MOZLOG.TXT")
     if "--emu=86box" in sys.argv:

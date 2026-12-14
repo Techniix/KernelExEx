@@ -90,6 +90,14 @@ def type_line(m, text):
     m.key("ret", 0.5)
 
 
+def same_screen(a, b):
+    """two screendumps (PPM) alike but for a blinking cursor: under 0.1% of bytes differ"""
+    if not a or len(a) != len(b):
+        return False
+    diff = sum(x != y for x, y in zip(a[::7], b[::7]))
+    return diff < len(a) // 7 // 1000
+
+
 def stop(q):
     if q.poll() is None:
         q.kill()
@@ -167,10 +175,10 @@ try:
         # Setup's own pages the stick leaves to the user (location, keyboard, time zone...):
         # a screen unchanged for two minutes gets Enter, its default button
         img = now.read_bytes() if now.exists() else b""
-        if img == last_img and time.time() - img_since > 120 and not desktop_shown(now):
+        if same_screen(img, last_img) and time.time() - img_since > 120 and not desktop_shown(now):
             m.key("ret", 1)
             img_since = time.time()
-        elif img != last_img:
+        elif not same_screen(img, last_img):
             last_img, img_since = img, time.time()
         sig = page_signature(now)
         if sig and sig == prev_sig and time.time() - same_since > 90:   # an OEM first-start page
