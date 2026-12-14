@@ -641,6 +641,27 @@ static int in_list(const char *n, const char **l)
 
 static int fl_rank(const char *n) { return ieq(n, "IO.SYS") ? 0 : ieq(n, "MSDOS.SYS") ? 1 : 2; }
 
+/* the setup disk's MSDOS.SYS. The boot floppy's is empty, so IO.SYS shows its start-up logo,
+ * and while the logo is up it keeps text output off the screen: AUTOEXEC's and KEXPREP's
+ * lines, the disk list and the ERASE warning included, never appeared (QEMU, 2026-12-14).
+ * Padded past 1024 bytes, as Windows 98 expects of this file. */
+static char msdos_sys[1200];
+
+static unsigned msdos_sys_make(void)
+{
+	static const char opts[] = "[Options]\r\nLogo=0\r\nBootGUI=0\r\n";
+	static const char pad[] = ";KernelExEx setup disk. This line keeps the file over 1024 bytes.\r\n";
+	unsigned n = 0;
+	memcpy(msdos_sys, opts, sizeof(opts) - 1);
+	n = sizeof(opts) - 1;
+	while (n + sizeof(pad) - 1 <= sizeof(msdos_sys) && n < 1100)
+	{
+		memcpy(msdos_sys + n, pad, sizeof(pad) - 1);
+		n += sizeof(pad) - 1;
+	}
+	return n;
+}
+
 static int fl_cmp(const void *a, const void *b)
 {
 	const struct flfile *x = a, *y = b;
@@ -894,6 +915,11 @@ static int build_tree(struct mk_job *j, struct tree *t, uint8_t *floppy, uint8_t
 			goto oom;
 		t->n[n].mem = fl[i].data;
 		t->n[n].size = fl[i].size;
+		if (ieq(fl[i].name, "MSDOS.SYS"))
+		{
+			t->n[n].size = msdos_sys_make();
+			t->n[n].mem = (unsigned char *) msdos_sys;
+		}
 	}
 	for (i = 0; i < j->nfiles; i++)
 		if (istarts(j->files[i].name, "STAGE/") && !ieq(j->files[i].name, "STAGE/CONFIG.SYS") &&

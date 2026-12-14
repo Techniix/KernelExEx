@@ -1,0 +1,198 @@
+#!/usr/bin/env python3
+"""A whole install from the KernelExEx USB stick, in QEMU, as a user does it:
+
+  1. the stick image is made on the host from the CD and the USB maker's payload
+     (media/win/mkimage.c through tests/media/mkhost.c, as KernelExEx-USB-Maker.exe does);
+  2. the PC starts from the stick: KEXPREP lists the disks, the test types the target's
+     number and ERASE; the PC restarts, still from the stick, which copies Windows 98 and
+     KernelExEx onto the disk and asks for the stick to come out;
+  3. the PC starts from its disk alone: Windows 98 Setup runs unattended (MSBATCH.INF),
+     restarts, and at the first logon KernelExEx's setup wizard comes up (RunOnce): the
+     test presses Enter through it;
+  4. checks on the disk afterwards: Windows and KernelExEx installed, KEXMEM in CONFIG.SYS.
+
+The product key is the one step a user types at Setup; the test writes it into the
+MSBATCH.INF copied onto the disk (from /home/claude/w98/productkey.txt, never the repo).
+
+usage: installtest.py [MAKER.EXE] [--cpu=pentium2] [--mem=512]
+  MAKER.EXE: KernelExEx-USB-Maker.exe (default: the newest /home/claude/pkg/tb*/).
+Work folder: /tmp/installtest (stick.img, disk.img, shots/). GPLv2.
+"""
+import glob
+import os
+import re
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parents[1]
+sys.path.insert(0, str(ROOT / "tests/vm"))
+from mkbase import Monitor, desktop_shown, page_signature  # noqa: E402
+
+ISO = "/home/claude/w98/win98se.iso"
+KEY = Path("/home/claude/w98/productkey.txt").read_text().strip()
+W = Path(os.environ.get("INSTALLTEST_WORK", "/tmp/installtest"))
+args = [a for a in sys.argv[1:] if not a.startswith("--")]
+opt = dict(a[2:].split("=", 1) for a in sys.argv[1:] if a.startswith("--") and "=" in a)
+CPU, MEM = opt.get("cpu", "pentium2"), opt.get("mem", "512")
+maker = args[0] if args else sorted(glob.glob("/home/claude/pkg/tb*/KernelExEx-USB-Maker.exe"),
+                                    key=lambda p: int(re.search(r"tb(\d+)", p).group(1)))[-1]
+results = []
+
+
+def check(name, ok, detail=""):
+    results.append(ok)
+    print(("PASS " if ok else "FAIL ") + name + ("" if ok else f": {detail}"), flush=True)
+
+
+def run(*a, **kw):
+    return subprocess.run(a, check=True, **kw)
+
+
+def qemu(drives, tag):
+    mon = W / f"{tag}.sock"
+    if mon.exists():
+        mon.unlink()
+    cmd = ["qemu-system-i386", "-M", "pc", "-cpu", CPU, "-m", MEM, "-rtc", "base=localtime",
+           "-vga", "cirrus", "-nic", "user,model=pcnet", "-display", "none",
+           "-monitor", f"unix:{mon},server,nowait"]
+    for i, d in enumerate(drives):
+        cmd += ["-drive", f"file={d},format=raw,if=ide,index={i}"]
+    q = subprocess.Popen(cmd, stderr=open(W / f"{tag}.err", "wb"), start_new_session=True)
+    return q, Monitor(str(mon))
+
+
+def screen_text(m):
+    """the text-mode screen (80x25 at B8000h) as lines"""
+    f = W / "text.bin"
+    m.cmd(f'pmemsave 0xb8000 4000 "{f}"')   # quoted: the monitor reads a bare path as an expression
+    time.sleep(0.3)
+    b = f.read_bytes()[::2] if f.exists() else b""
+    return [b[i:i + 80].decode("cp437", "replace").rstrip() for i in range(0, len(b), 80)]
+
+
+def wait_text(m, q, want, timeout, every=3):
+    t0 = time.time()
+    while time.time() - t0 < timeout and q.poll() is None:
+        s = "\n".join(screen_text(m))
+        if want in s:
+            return s
+        time.sleep(every)
+    return None
+
+
+def type_line(m, text):
+    for ch in text:
+        m.key({" ": "spc"}.get(ch, ch.lower() if not ch.isupper() else "shift-" + ch.lower()), 0.15)
+    m.key("ret", 0.5)
+
+
+def stop(q):
+    if q.poll() is None:
+        q.kill()
+        q.wait()
+
+
+W.mkdir(parents=True, exist_ok=True)
+(W / "shots").mkdir(exist_ok=True)
+t0 = time.time()
+
+# 1. the stick, made as the USB maker makes it
+mk = W / "mkhost"
+run("gcc", "-std=c99", "-O2", "-o", str(mk), str(HERE / "mkhost.c"), str(ROOT / "media/win/mkimage.c"))
+stick, disk = W / "stick.img", W / "disk.img"
+out = subprocess.run([str(mk), ISO, maker, str(stick)], capture_output=True, text=True)
+check("the stick image is made from the CD and " + Path(maker).parent.name + "'s maker", out.returncode == 0,
+      out.stdout[-300:] + out.stderr[-300:])
+if disk.exists():
+    disk.unlink()
+run("truncate", "-s", "4G", str(disk))
+
+# 2. from the stick: KEXPREP, then the copy
+q, m = qemu([stick, disk], "stick")
+try:
+    s = wait_text(m, q, "Disks:", 600)
+    check("the stick starts and KEXPREP lists the disks", s is not None, "\n".join(screen_text(m)))
+    if s is None:
+        sys.exit(1)
+    time.sleep(3)
+    s = "\n".join(screen_text(m))
+    disks = [l for l in s.splitlines() if re.match(r"\s+\d\)", l)]
+    print("\n".join(disks), flush=True)
+    if "Which disk" in s:   # more than one disk offered (the stick itself never is)
+        type_line(m, next((l.split(")")[0].strip() for l in disks if "4" in l.split("(")[0]), "1"))
+    check("KEXPREP asks for ERASE", wait_text(m, q, "Type ERASE", 60) is not None, "\n".join(screen_text(m)))
+    type_line(m, "ERASE")
+    check("the disk is prepared (restart notice)", wait_text(m, q, "comes back here", 300) is not None,
+          "\n".join(screen_text(m)))
+    m.key("ret", 1)
+    s = wait_text(m, q, "Take out the USB stick or disc now", 1800, every=10)
+    check("after the restart the stick copies Windows 98 onto the disk", s is not None, "\n".join(screen_text(m)))
+    time.sleep(10)
+finally:
+    stop(q)
+if not all(results):
+    sys.exit(1)
+
+# the product key, which a user types at Setup
+# the partition KEXPREP made (its start from the MBR's first entry)
+import struct  # noqa: E402
+start = struct.unpack("<I", disk.open("rb").read(512)[0x1BE + 8:0x1BE + 12])[0]
+print(f"partition at sector {start}", flush=True)
+mt = ["-i", f"{disk}@@{start * 512}"]
+os.environ["MTOOLS_SKIP_CHECK"] = "1"
+inf = subprocess.run(["mtype"] + mt + ["::/KEXINST/MSBATCH.INF"], capture_output=True).stdout
+inf = inf.replace(b"[Setup]\r\n", b"[Setup]\r\nProductKey=\"" + KEY.encode() + b"\"\r\n", 1)
+(W / "MSBATCH.INF").write_bytes(inf)
+run("mcopy", "-o", *mt, str(W / "MSBATCH.INF"), "::/KEXINST/MSBATCH.INF")
+
+# 3. from the disk alone: Setup, its restarts, the first logon with KernelExEx's wizard
+q, m = qemu([disk], "disk")
+n, last, prev_sig, same_since, desktops, enters = 0, 0, None, time.time(), 0, 0
+try:
+    while q.poll() is None and time.time() - t0 < 14000:
+        time.sleep(2)
+        if time.time() - last < 30:
+            continue
+        last = time.time()
+        n += 1
+        now = W / "now.ppm"
+        m.cmd(f"screendump {W}/shots/s{n:04d}.ppm")
+        m.cmd(f"screendump {now}")
+        sig = page_signature(now)
+        if sig and sig == prev_sig and time.time() - same_since > 90:   # an OEM first-start page
+            m.key("alt-a", 0.5)
+            m.key("ret", 0.5)
+            same_since = time.time()
+        elif sig != prev_sig:
+            prev_sig, same_since = sig, time.time()
+        if desktop_shown(now):
+            desktops += 1
+            # KernelExEx's wizard (and its welcome, and Windows' network logon box) on the
+            # desktop: Enter takes each default button (Next, Install, Finish, OK)
+            if desktops >= 2 and enters < 12:
+                m.key("ret", 1)
+                enters += 1
+            if enters >= 12 and desktops >= 16:
+                break
+        else:
+            desktops = 0 if desktops < 2 else desktops
+finally:
+    print(f"{n} screenshots in {W}/shots", flush=True)
+    stop(q)
+
+# 4. what is on the disk now
+def exists(p):
+    return subprocess.run(["mdir"] + mt + [p], capture_output=True).returncode == 0
+
+
+check("Windows 98 installed (WIN.COM, SYSTEM.DAT)", exists("::/WINDOWS/WIN.COM") and exists("::/WINDOWS/SYSTEM.DAT"))
+check("KernelExEx installed (KERNELEX/KERNELEX.DLL, kexbases, dnsapi)",
+      all(exists("::/WINDOWS/KERNELEX/" + f) for f in ("KERNELEX.DLL", "KEXBASES.DLL", "DNSAPI.DLL")))
+cfg = subprocess.run(["mtype"] + mt + ["::/CONFIG.SYS"], capture_output=True).stdout.decode("latin-1")
+check("KEXMEM.SYS in CONFIG.SYS", "KEXMEM" in cfg.upper(), cfg)
+print(f"{time.time() - t0:.0f} s")
+print("PASS" if all(results) else "FAIL")
+sys.exit(0 if all(results) else 1)

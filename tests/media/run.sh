@@ -23,4 +23,6 @@ for f in ::/MSDOS.SYS ::/CONFIG.SYS ::/AUTOEXEC.BAT ::/KEXMEM.SYS ::/KEXPREP.EXE
   mdir -a -i "$T/part" "$f" >/dev/null 2>&1 || { echo "FAIL: $f missing"; exit 1; }
 done
 mtype -i "$T/part" ::/CONFIG.SYS | head -1 | grep -q KEXMEM || { echo "FAIL: CONFIG.SYS"; exit 1; }
+# no start-up logo: while it is up, IO.SYS keeps AUTOEXEC's and KEXPREP's text off the screen
+mtype -i "$T/part" ::/MSDOS.SYS | grep -q "Logo=0" || { echo "FAIL: MSDOS.SYS without Logo=0"; exit 1; }
 echo "media: stick image ok (c=$C)"

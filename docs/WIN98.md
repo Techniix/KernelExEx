@@ -578,3 +578,10 @@ Rules and procedures are in `CLAUDE.md`; this file is facts.
   "Windows protection error. You need to restart your computer." before any BOOTLOG.TXT
   is written (2026-12-13). Not investigated further yet; next: install Windows in 86Box
   itself (mkbase.py on 86Box) rather than moving a QEMU image to a different chipset.
+- **The install stick hid its own text**: the setup RAM disk's MSDOS.SYS came from the
+  CD's boot floppy (empty), so IO.SYS showed its start-up logo, and while the logo is up it
+  keeps text output off the screen. AUTOEXEC's lines, KEXPREP's disk list and its ERASE
+  warning never appeared (only the last lines, over MEMDISK's log); the prompt still
+  waited for input. mkimage.c writes its own MSDOS.SYS (Logo=0); tests/media/run.sh checks
+  it; tests/media/installtest.py runs the whole install from the stick in QEMU
+  (2026-12-14). KEXPREP puts the partition at sector 2048.
