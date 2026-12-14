@@ -1,21 +1,24 @@
-# Handoff (after test build 48, 2026-12-13)
+# Handoff (after test build 49, 2026-12-14)
 
 Machine: a fresh session runs `sh toolchain/setup_env.sh`, puts the English 98 SE CD at
 /home/claude/w98/win98se.iso (key in productkey.txt beside it), then tests/vm/mkbase.py
 and tests/vm/kexbase.py. The rig is English 98 SE since 2026-12-13 (docs/WIN98.md).
 
-Waiting for: E6510 results for builds 44-48 (Wi-Fi switch, KEXRES /L report, programs,
-USB webcam/MIDI/floppy/UAC2 audio).
+Waiting for: E6510 results for builds 44-49 (Wi-Fi switch, KEXRES /L report, programs,
+USB webcam/MIDI/floppy/UAC2 audio, Mypal with real sites).
 
 Next, in order:
-1. Mypal 68 renders pages with content processes (local page, QEMU). Next: networking and
-   TLS in QEMU (kexvio or pcnet), a real site; then build 49 with the pipes.
+1. Mypal 68 renders pages with content processes (local page, QEMU; build 49 as
+   installed). Next: networking and TLS in QEMU (kexvio or pcnet), a real site.
    Pipe gaps (NamedPipes.c header): handles inherited by a child, ReadFileEx/WriteFileEx.
 2. Done 2026-12-13: Python tkinter (Tcl 8.6 in WINXP mode), appcheck --mode.
-3. 86Box (tests/vm/box86.py): the QEMU image on the P3B-F gives "Windows protection
-   error" before BOOTLOG; make mkbase.py install inside 86Box instead, then run the app
-   and driver tests there (README decision 1).
-5. A full install from the USB stick maker (slipstream) in QEMU with build 48.
+3. 86Box (tests/vm/box86.py): Windows 98 SE installs on the P3B-F
+   (/home/claude/vm/mkbase86/disk.img; mkbase.py --emu 86box). The settle step boots it
+   to the desktop, but kexguest has not answered over the serial automation bridge yet
+   (open: is it started from the Run key there, does COM1 reach the bridge). Fixed on the
+   way: CMOS image, floppy drive, GDB-stub release, abandoned agent connections.
+5. A full install from the USB stick maker (slipstream) in QEMU with build 49
+   (toolchain/repack_usbmaker.py puts a new setup into an existing maker).
 
 # Handoff (after test build 25, 2026-11-23)
 

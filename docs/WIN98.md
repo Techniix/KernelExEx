@@ -408,6 +408,15 @@ Rules and procedures are in `CLAUDE.md`; this file is facts.
   with SIGKILL). User code is flat (CS base 0): hbreak *linear works; 98's last error is
   at TIB+60h ($fs_base works in gdb). tests/vm/proberun.py builds tests/apps probes and runs
   them on the KernelExEx image with the fresh libraries.
+- apptest's fresh API-set forwarders go where setup puts them (KernelEx\apisets, KnownDLLs
+  value "apisets\name"): its KnownDLLs .reg is imported in NOFRESH runs too, and with
+  other values it broke the installed build (Mypal: API-MS-WIN-CRT-RUNTIME not found).
+- 86Box (box86.py): a fresh NVRAM stops the P3B-F's POST at "CMOS checksum error, Press
+  F1" on a screen 86Box cannot return as text (tests/vm/86box/p3bf.nvr is given to each
+  machine); with no floppy drive configured POST stops at "Floppy disk(s) fail"; the GDB
+  stub can miss its release (start_machine repeats it until a frame is drawn); SerialBridge
+  serves one connection at a time, so a failed agent must be closed. Windows starts in
+  under a minute with --fast-forward, then runs slowly.
 - kexrt KEXRT_TRACE=1 (environment): waits over 5 s in kexrt's locks, condition
   variables and keyed events go to C:\KEXRT.LOG with the stack's code addresses.
 

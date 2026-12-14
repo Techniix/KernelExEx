@@ -142,7 +142,7 @@ touchpad), earlier Dell Vostro 1440, Dell Latitude E6410 notes, MSI 848P Neo2-V.
 | VLC 3.0.24 (Qt UI, audio decode, H.264 + DirectDraw) | E (apptest on core2duo, 2026-12-01); no audio device in the VM; needs SSE2 |
 | Python 3.4.4 (MSI files, unpacked) | E (apptest python on core2duo, 2026-12-13: os, hashlib, urandom, threading, json, zlib, sqlite3, ctypes, socket, subprocess, tkinter window) |
 | SDL2 2.32.10 (official SDL2.dll + tests/apps/sdl2test.c) | E (apptest sdl2, 2026-12-13: video/renderer, timers, events, threads, audio subsystem, joysticks) |
-| Mypal 68.14 | E: opens with content processes and renders a local page with script (QEMU, 2026-12-14); networking/TLS not checked |
+| Mypal 68.14 | E, in setup (build 49): opens with content processes and renders a local page with script (QEMU, 2026-12-14); networking/TLS not checked |
 
 ## Planned, not started
 

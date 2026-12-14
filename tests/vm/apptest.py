@@ -79,15 +79,17 @@ if APIHOOK:
     for n in ("KernelEx.dll", "kexApiHook.dll"):
         FRESH["/home/claude/build/core-apihook/" + n] = "C:\\WINDOWS\\KernelEx\\" + n
 APISETS = Path("/home/claude/build/apisets")   # net/apisets/gen_apisets.py
+# in setup's layout ($INSTDIR\apisets, KnownDLLs value "apisets\name"): the .reg below is
+# imported in NOFRESH runs too, so it must say what setup says
 for f in sorted(APISETS.glob("api-ms-win-*.dll")):
-    FRESH[str(f)] = "C:\\WINDOWS\\KernelEx\\" + f.name
+    FRESH[str(f)] = "C:\\WINDOWS\\KernelEx\\apisets\\" + f.name
 # what setup registers for the DLLs above (KernelEx's own KnownDLLs), as a .reg
 KNOWN = """REGEDIT4
 
 [HKEY_LOCAL_MACHINE\\Software\\KernelEx\\KnownDLLs]
 "DBGHELP"="DBGHELP.DLL"
 "NORMALIZ"="NORMALIZ.DLL"
-""" + "".join(f'"{f.stem.upper()}"="{f.name}"\n' for f in sorted(APISETS.glob("api-ms-win-*.dll"))) + """
+""" + "".join(f'"{f.stem.upper()}"="apisets\\\\{f.name}"\n' for f in sorted(APISETS.glob("api-ms-win-*.dll"))) + """
 [HKEY_LOCAL_MACHINE\\Software\\KernelEx\\AppSettings\\Configs]
 "*\\\\DLLLOAD.EXE"="WINXP"
 """ + ("""

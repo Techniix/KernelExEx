@@ -166,7 +166,16 @@ def start_machine(work, disk, floppy=None, extra=None, cd=CD):
                          stdout=subprocess.DEVNULL, stderr=open(work / "86box.err", "wb"),
                          env=env, start_new_session=True)
     ctl = Control(sock)
-    release_gdbstub(work)
+    # the release can come before the stub listens for real (then the CPU stays stopped
+    # and no frame is ever drawn): repeat it until the machine draws
+    for _ in range(5):
+        release_gdbstub(work)
+        for _ in range(20):
+            try:
+                ctl(f"screenshot {work / 'first.png'}")
+                return p, ctl
+            except RuntimeError:
+                time.sleep(1)
     return p, ctl
 
 
