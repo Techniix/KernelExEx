@@ -136,6 +136,11 @@ def crash_box(a):
     w = a.windows()
     # a top-level dialog (child dialogs inside a program's own window are indented)
     tops = [l for l in w.splitlines() if l.startswith('"') and l.rstrip().endswith("[#32770]")]
+    if tops and "&Details>>" in w and G is not None:
+        # Windows' "illegal operation" box: open its details (module, address, registers)
+        # so the log says where the program failed
+        G.vm.key("alt-d", 2)
+        w = a.windows()
     return w if tops else ""
 
 

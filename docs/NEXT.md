@@ -18,6 +18,10 @@ Next, in order:
    rigs only the first. Install stick: Setup's network identification page stopped on
    an empty workgroup (MSBATCH [Network] Workgroup=WORKGROUP now), and the licence page
    test detection was fixed (installtest same_page).
+   Build 51 checks: kexbase PASS; apptest NOFRESH 7zip/python/sdl2/mypal 36/37: Mypal
+   showed "illegal operation" once in the VP8 + Vorbis video (no sound card); the
+   rerun of the Mypal part passed 6/6. Intermittent: apptest now opens the fault box's
+   Details so the next one is logged with module and address.
 1. Mypal 68 loads http and https pages from the network in QEMU (build 50 as installed:
    apptest NOFRESH, 35/35); WebM video plays (VP8, VP8 + Vorbis). Next: sound output
    (a sound device in the test VM: ES1370/AC97 or our HDA), real sites on the E6510.

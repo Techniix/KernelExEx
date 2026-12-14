@@ -107,6 +107,18 @@ def same_page(a, b):
     return sum(1 for x, y in zip(a, b) if abs(x - y) > 24) < 30
 
 
+def hung_at_start(m):
+    """the CPU stays in Windows' ISA PnP delay loop (EIP C0053Bxx) with its timer frozen:
+    QEMU's first-start hang, as tests/vm/guestvm.py detects it"""
+    hits = 0
+    for _ in range(6):
+        r = re.search(r"EIP=([0-9a-fA-F]{8})", m.cmd("info registers"))
+        if r and 0xC0053B00 <= int(r.group(1), 16) < 0xC0053C00:
+            hits += 1
+        time.sleep(0.5)
+    return hits >= 5
+
+
 def stop(q):
     if q.poll() is None:
         q.kill()
@@ -117,42 +129,46 @@ W.mkdir(parents=True, exist_ok=True)
 (W / "shots").mkdir(exist_ok=True)
 t0 = time.time()
 
-# 1. the stick, made as the USB maker makes it
-mk = W / "mkhost"
-run("gcc", "-std=c99", "-O2", "-o", str(mk), str(HERE / "mkhost.c"), str(ROOT / "media/win/mkimage.c"))
+# --resume: phase 3 again on the disk as the last run left it (after a test-side stop)
+RESUME = "--resume" in sys.argv
 stick, disk = W / "stick.img", W / "disk.img"
-out = subprocess.run([str(mk), ISO, maker, str(stick)], capture_output=True, text=True)
-check("the stick image is made from the CD and " + Path(maker).parent.name + "'s maker", out.returncode == 0,
-      out.stdout[-300:] + out.stderr[-300:])
-if disk.exists():
-    disk.unlink()
-run("truncate", "-s", "4G", str(disk))
+if not RESUME:
+    # 1. the stick, made as the USB maker makes it
+    mk = W / "mkhost"
+    run("gcc", "-std=c99", "-O2", "-o", str(mk), str(HERE / "mkhost.c"), str(ROOT / "media/win/mkimage.c"))
+    stick, disk = W / "stick.img", W / "disk.img"
+    out = subprocess.run([str(mk), ISO, maker, str(stick)], capture_output=True, text=True)
+    check("the stick image is made from the CD and " + Path(maker).parent.name + "'s maker", out.returncode == 0,
+          out.stdout[-300:] + out.stderr[-300:])
+    if disk.exists():
+        disk.unlink()
+    run("truncate", "-s", "4G", str(disk))
 
-# 2. from the stick: KEXPREP, then the copy
-q, m = qemu([stick, disk], "stick")
-try:
-    s = wait_text(m, q, "Disks:", 600)
-    check("the stick starts and KEXPREP lists the disks", s is not None, "\n".join(screen_text(m)))
-    if s is None:
+    # 2. from the stick: KEXPREP, then the copy
+    q, m = qemu([stick, disk], "stick")
+    try:
+        s = wait_text(m, q, "Disks:", 600)
+        check("the stick starts and KEXPREP lists the disks", s is not None, "\n".join(screen_text(m)))
+        if s is None:
+            sys.exit(1)
+        time.sleep(3)
+        s = "\n".join(screen_text(m))
+        disks = [l for l in s.splitlines() if re.match(r"\s+\d\)", l)]
+        print("\n".join(disks), flush=True)
+        if "Which disk" in s:   # more than one disk offered (the stick itself never is)
+            type_line(m, next((l.split(")")[0].strip() for l in disks if "4" in l.split("(")[0]), "1"))
+        check("KEXPREP asks for ERASE", wait_text(m, q, "Type ERASE", 60) is not None, "\n".join(screen_text(m)))
+        type_line(m, "ERASE")
+        check("the disk is prepared (restart notice)", wait_text(m, q, "comes back here", 300) is not None,
+              "\n".join(screen_text(m)))
+        m.key("ret", 1)
+        s = wait_text(m, q, "Take out the USB stick or disc now", 1800, every=10)
+        check("after the restart the stick copies Windows 98 onto the disk", s is not None, "\n".join(screen_text(m)))
+        time.sleep(10)
+    finally:
+        stop(q)
+    if not all(results):
         sys.exit(1)
-    time.sleep(3)
-    s = "\n".join(screen_text(m))
-    disks = [l for l in s.splitlines() if re.match(r"\s+\d\)", l)]
-    print("\n".join(disks), flush=True)
-    if "Which disk" in s:   # more than one disk offered (the stick itself never is)
-        type_line(m, next((l.split(")")[0].strip() for l in disks if "4" in l.split("(")[0]), "1"))
-    check("KEXPREP asks for ERASE", wait_text(m, q, "Type ERASE", 60) is not None, "\n".join(screen_text(m)))
-    type_line(m, "ERASE")
-    check("the disk is prepared (restart notice)", wait_text(m, q, "comes back here", 300) is not None,
-          "\n".join(screen_text(m)))
-    m.key("ret", 1)
-    s = wait_text(m, q, "Take out the USB stick or disc now", 1800, every=10)
-    check("after the restart the stick copies Windows 98 onto the disk", s is not None, "\n".join(screen_text(m)))
-    time.sleep(10)
-finally:
-    stop(q)
-if not all(results):
-    sys.exit(1)
 
 # the product key, which a user types at Setup
 # the partition KEXPREP made (its start from the MBR's first entry)
@@ -161,13 +177,16 @@ start = struct.unpack("<I", disk.open("rb").read(512)[0x1BE + 8:0x1BE + 12])[0]
 print(f"partition at sector {start}", flush=True)
 mt = ["-i", f"{disk}@@{start * 512}"]
 os.environ["MTOOLS_SKIP_CHECK"] = "1"
-inf = subprocess.run(["mtype"] + mt + ["::/KEXINST/MSBATCH.INF"], capture_output=True).stdout
-inf = inf.replace(b"[Setup]\r\n", b"[Setup]\r\nProductKey=\"" + KEY.encode() + b"\"\r\n", 1)
-inf += b"\r\n[NameAndOrg]\r\nName=\"KernelExEx test\"\r\nOrg=\"\"\r\nDisplay=0\r\n"   # the name a user types
-(W / "MSBATCH.INF").write_bytes(inf)
-run("mcopy", "-o", *mt, str(W / "MSBATCH.INF"), "::/KEXINST/MSBATCH.INF")
+if not RESUME:
+    inf = subprocess.run(["mtype"] + mt + ["::/KEXINST/MSBATCH.INF"], capture_output=True).stdout
+    inf = inf.replace(b"[Setup]\r\n", b"[Setup]\r\nProductKey=\"" + KEY.encode() + b"\"\r\n", 1)
+    inf += b"\r\n[NameAndOrg]\r\nName=\"KernelExEx test\"\r\nOrg=\"\"\r\nDisplay=0\r\n"   # the name a user types
+    (W / "MSBATCH.INF").write_bytes(inf)
+    run("mcopy", "-o", *mt, str(W / "MSBATCH.INF"), "::/KEXINST/MSBATCH.INF")
 
 # 3. from the disk alone: Setup, its restarts, the first logon with KernelExEx's wizard
+if RESUME:
+    run(sys.executable, str(ROOT / "tests/vm/fatclean.py"), str(disk), str(start * 512))
 q, m = qemu([disk], "disk")
 n, last, prev_sig, same_since, desktops, enters = 0, 0, None, time.time(), 0, 0
 last_img, img_since = b"", time.time()
@@ -181,6 +200,22 @@ try:
         now = W / "now.ppm"
         m.cmd(f"screendump {W}/shots/s{n:04d}.ppm")
         m.cmd(f"screendump {now}")
+        if subprocess.run([sys.executable, str(ROOT / "tests/vm/ismenu.py"), str(now)],
+                          capture_output=True).returncode == 0:
+            # the start-up menu after a start that did not finish (the hang below): its
+            # default is Safe mode; a user takes 1, Normal
+            m.key("1", 0.5)
+            m.key("ret", 1)
+            img_since = time.time()
+            continue
+        if time.time() - img_since > 150 and hung_at_start(m):
+            # QEMU's first-start hang (docs/WIN98.md): switch off and on, as a user would
+            print("first-start hang: power cycle", flush=True)
+            stop(q)
+            run(sys.executable, str(ROOT / "tests/vm/fatclean.py"), str(disk), str(start * 512))
+            q, m = qemu([disk], "disk")
+            img_since = time.time()
+            continue
         # Setup's own pages the stick leaves to the user (location, keyboard, time zone...):
         # a screen unchanged for two minutes gets Enter, its default button
         img = now.read_bytes() if now.exists() else b""
@@ -200,10 +235,10 @@ try:
             desktops += 1
             # KernelExEx's wizard (and its welcome, and Windows' network logon box) on the
             # desktop: Enter takes each default button (Next, Install, Finish, OK)
-            if desktops >= 2 and enters < 12:
+            if desktops >= 2 and enters < 20:
                 m.key("ret", 1)
                 enters += 1
-            if enters >= 12 and desktops >= 16:
+            if enters >= 20 and desktops >= 16:
                 break
         else:
             desktops = 0 if desktops < 2 else desktops
