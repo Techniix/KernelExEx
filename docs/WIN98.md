@@ -362,13 +362,29 @@ Rules and procedures are in `CLAUDE.md`; this file is facts.
   (exception 03 in TCL86T.DLL) from its GetVersionEx check. settings.reg gives TCL86T.DLL /
   TCL86.DLL the WINXP mode; Python 3.4's tkinter then opens its window (apptest python,
   2026-12-13).
-- Mypal 68 after these (2026-12-13): xul.dll loads and runs; it stops at
-  MOZ_RELEASE_ASSERT(result.isOk()) in SharedStringMap's constructor (xul RVA 0x1B28E69,
-  E_FAIL from the AutoMemMap init at RVA 0x1B28EA0). File-mapping steps of MemMapSnapshot
-  work on 98 (tests/apps/mapprobe.c). With the API logger on, CONCRT140 instead ends in an
-  uncaught C++ exception right after looking up ADVAPI32's ETW functions
-  (RegisterTraceGuidsW, TraceEvent, GetTraceLoggerHandle...): possibly a logger effect on
-  unwinding, possibly real.
+- **Empty object names are shared on 98**: CreateFileMapping/CreateEvent/CreateMutex/
+  CreateSemaphore/CreateWaitableTimer with name "" (or L"" through the Unicode layer) make
+  ONE object named "" on 98; a second create opens it (ERROR_ALREADY_EXISTS, whatever its
+  size). NT, Wine and ReactOS make "" unnamed. Firefox 68's base::SharedMemory::Create
+  passes its empty name buffer, so Mypal's SharedStringMap mapped 0x150 bytes of an
+  earlier 4-byte mapping and stopped at MOZ_RELEASE_ASSERT(result.isOk()) (xul RVA
+  0x1B28E69). Shown with QEMU's gdb stub (last error 0B7h at TIB+60h after the second
+  CreateFileMappingW). kexbases NamedObjects.c (ANSI), kexbasen NamedObjectsW.c (Unicode)
+  and kexrt's Create*Ex treat "" as NULL now (tests/apps/mapprobe.c, 2026-12-13).
+- ntdll!NtQuerySection is not on 98; Firefox's SharedMemory::Map calls it (dynamically)
+  for sections it opened from elsewhere. kexrt ntsection.c answers SectionBasicInformation
+  for 9x mapping objects (SEC_COMMIT, view size) (mapprobe.c, 2026-12-13).
+- Mypal 68 after these (2026-12-13, QEMU core2duo, apptest mypal): the window opens. With
+  MOZ_FORCE_DISABLE_E10S=1 (MYPAL_E10S=0) it renders a local page and runs its script
+  (title "KexPage 42"). With content processes (the default) tabs stay blank "New Tab"
+  and the URL is not loaded: the content process side is the next problem. With the API
+  logger on, CONCRT140 instead ended in an uncaught C++ exception after looking up
+  ADVAPI32's ETW functions (before these fixes; possibly a logger effect).
+- Debugging a program in QEMU: APPTEST_GDB=PORT gives apptest's QEMU a gdb stub. Attach
+  only after the test's own restart (a QEMU power cycle or a gdb "kill" ends it; stop gdb
+  with SIGKILL). User code is flat (CS base 0): hbreak *linear works; 98's last error is
+  at TIB+60h ($fs_base works in gdb). tests/vm/proberun.py builds tests/apps probes and runs
+  them on the KernelExEx image with the fresh libraries.
 - kexrt KEXRT_TRACE=1 (environment): waits over 5 s in kexrt's locks, condition
   variables and keyed events go to C:\KEXRT.LOG with the stack's code addresses.
 

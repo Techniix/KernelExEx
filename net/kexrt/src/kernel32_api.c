@@ -153,6 +153,8 @@ static int name_to_ansi(LPCWSTR w, char *out, int size)
 static HANDLE WINAPI k_CreateEventExA(LPSECURITY_ATTRIBUTES sa, LPCSTR name, DWORD flags, DWORD access)
 {
 	(void)access;
+	if (name && !*name)   /* NT: an empty name is an unnamed object; 98 shares one object named "" */
+		name = NULL;
 	return CreateEventA(sa, (flags & CREATE_EVENT_MANUAL_RESET_) != 0, (flags & CREATE_EVENT_INITIAL_SET_) != 0, name);
 }
 
@@ -167,6 +169,8 @@ static HANDLE WINAPI k_CreateEventExW(LPSECURITY_ATTRIBUTES sa, LPCWSTR name, DW
 static HANDLE WINAPI k_CreateMutexExA(LPSECURITY_ATTRIBUTES sa, LPCSTR name, DWORD flags, DWORD access)
 {
 	(void)access;
+	if (name && !*name)
+		name = NULL;
 	return CreateMutexA(sa, (flags & CREATE_MUTEX_INITIAL_OWNER_) != 0, name);
 }
 
@@ -183,6 +187,8 @@ static HANDLE WINAPI k_CreateSemaphoreExA(LPSECURITY_ATTRIBUTES sa, LONG initial
 {
 	(void)flags;
 	(void)access;
+	if (name && !*name)
+		name = NULL;
 	return CreateSemaphoreA(sa, initial, max, name);
 }
 

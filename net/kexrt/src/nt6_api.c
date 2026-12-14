@@ -326,6 +326,9 @@ static DWORD WINAPI k_NetGetDCName(LPCWSTR server, LPCWSTR domain, LPBYTE *buf)
 }
 
 /* ---------------- tables (sorted by strcmp) ---------------- */
+/* ntsection.c */
+LONG WINAPI k_NtQuerySection(HANDLE h, ULONG cls, PVOID info, SIZE_T len, PSIZE_T ret);
+
 /* rtlres.c */
 void WINAPI k_RtlInitializeResource(void *r);
 void WINAPI k_RtlDeleteResource(void *r);
@@ -337,6 +340,7 @@ const kexrt_api kexrt_ntdll_apis[] = {
 	{ "NtCreateKeyedEvent", (unsigned long)k_NtCreateKeyedEvent },
 	{ "NtOpenKeyedEvent", (unsigned long)k_NtOpenKeyedEvent },
 	{ "NtQueryObject", (unsigned long)k_NtQueryObject },
+	{ "NtQuerySection", (unsigned long)k_NtQuerySection },
 	{ "NtReleaseKeyedEvent", (unsigned long)k_NtReleaseKeyedEvent },
 	{ "NtWaitForKeyedEvent", (unsigned long)k_NtWaitForKeyedEvent },
 	{ "RtlAcquireResourceExclusive", (unsigned long)k_RtlAcquireResourceExclusive },

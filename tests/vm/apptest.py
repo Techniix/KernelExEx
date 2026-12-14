@@ -207,6 +207,21 @@ def test_mypal(a):
     check("Mypal 68 starts (a browser window, no error box)", code == STILL_RUNNING and "Mypal" in w and not box,
           f"exit {code:#x}, {shot('mypal')}\n{w[:1500]}")
     a.kill("mypal.exe")
+    if code == STILL_RUNNING and not box:
+        # a local page: its title reaches the window only once the page (content process,
+        # layout, script) has run
+        Path("/tmp/apptest-kexpage.htm").write_text(
+            "<html><head><title>KexPage</title></head><body style='background:#c03030'>"
+            "<h1 style='color:white'>KernelExEx</h1><script>document.title='KexPage '+(6*7);</script>"
+            "</body></html>\n")
+        a.put("/tmp/apptest-kexpage.htm", "C:\\KEXPAGE.HTM")
+        code2, _ = a.run(exe + " file:///C:/KEXPAGE.HTM", timeout_ms=60000)
+        time.sleep(30)
+        w = a.windows()
+        box = crash_box(a)
+        check("Mypal 68 shows a local page (title set by its script)", "KexPage 42" in w and not box,
+              f"exit {code2:#x}, {shot('mypal-page')}\n{w[:1500]}")
+        a.kill("mypal.exe")
     if APIHOOK:   # the API logs, to /tmp/apptest-apilog
         out = Path("/tmp/apptest-apilog")
         out.mkdir(exist_ok=True)
@@ -466,7 +481,12 @@ def main():
         files[str(d / "vlc-3.0.24")] = "C:\\"
     cpu = next((x.split("=", 1)[1] for x in sys.argv if x.startswith("--cpu=")), "pentium2")
     extra = ["-debugcon", "file:/tmp/apptest-debugcon.log"] if os.environ.get("KEXDBG") else []
+    if os.environ.get("APPTEST_GDB"):   # QEMU's gdb stub on this TCP port (Windows keeps running)
+        extra += ["-gdb", f"tcp:127.0.0.1:{os.environ['APPTEST_GDB']}"]
     env = None
+    if "mypal" in which and os.environ.get("MYPAL_E10S") == "0":
+        # one process: content in the main process (Firefox 68 honours this variable)
+        env = {"MOZ_FORCE_DISABLE_E10S": "1"}
     with GuestVM(os.environ.get("APPTEST_WORK", "/tmp/apptest"), base=BASE, files=files, keep="--keep" in sys.argv, mem=256, cpu=cpu,
                  extra=extra, env=env) as g:
         g.agent.codepage = "cp1252"   # the test image is English Windows 98 SE

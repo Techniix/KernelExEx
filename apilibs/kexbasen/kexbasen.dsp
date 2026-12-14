@@ -113,6 +113,10 @@ SOURCE=.\kernel32\DelayLoadFailureHook.c
 # End Source File
 # Begin Source File
 
+SOURCE=.\kernel32\NamedObjectsW.c
+# End Source File
+# Begin Source File
+
 SOURCE=.\kernel32\ThreadPool.c
 # End Source File
 # Begin Source File

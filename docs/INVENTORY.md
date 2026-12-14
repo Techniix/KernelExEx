@@ -24,6 +24,8 @@ touchpad), earlier Dell Vostro 1440, Dell Latitude E6410 notes, MSI 848P Neo2-V.
 | VirtualQuery/VirtualQueryEx: MEM_IMAGE and section protection for module pages (VS2015+ SEH) | kexbases (MemQuery.c) | B E (vqprobe.c; Mypal's SEH works) |
 | API-set names (api-ms-win-*) mapped to our forwarders also when loaded by full path | core (resolver.cpp) | B E (Mypal loads xul.dll) |
 | NTDLL RTL_RESOURCE (Wine's) | kexrt (rtlres.c) | B E (Mypal gets past it) |
+| NTDLL NtQuerySection for 9x file mappings | kexrt (ntsection.c) | B E (mapprobe.c) |
+| Empty names ("" / L"") make unnamed kernel objects, as on NT (mapping, event, mutex, semaphore, waitable timer; A, W, Ex) | kexbases (NamedObjects.c), kexbasen (NamedObjectsW.c), kexrt | B E (mapprobe.c; Mypal's shared memory) |
 | Tcl/Tk 8.6 in WINXP mode (settings.reg) | apilibs/settings.reg | E (apptest python: tkinter window) |
 | Get/SetHandleInformation (inherit bit in the 9x handle table) | kexbases (HandleInfo.c) | B I(48) E (apptest python: files, sockets, subprocess) |
 | VerifyVersionInfoA/W + VerSetConditionMask in the 9x modes (truthful 98/ME/95 answers) | kexbases, CORE.INI | B I(48) E (apptest sdl2) |
@@ -138,7 +140,7 @@ touchpad), earlier Dell Vostro 1440, Dell Latitude E6410 notes, MSI 848P Neo2-V.
 | VLC 3.0.24 (Qt UI, audio decode, H.264 + DirectDraw) | E (apptest on core2duo, 2026-12-01); no audio device in the VM; needs SSE2 |
 | Python 3.4.4 (MSI files, unpacked) | E (apptest python on core2duo, 2026-12-13: os, hashlib, urandom, threading, json, zlib, sqlite3, ctypes, socket, subprocess, tkinter window) |
 | SDL2 2.32.10 (official SDL2.dll + tests/apps/sdl2test.c) | E (apptest sdl2, 2026-12-13: video/renderer, timers, events, threads, audio subsystem, joysticks) |
-| Mypal 68.14 | not yet: xul.dll runs, then MOZ_RELEASE_ASSERT in SharedStringMap (2026-12-13; docs/WIN98.md) |
+| Mypal 68.14 | E: single process (MOZ_FORCE_DISABLE_E10S=1) renders a local page with script (QEMU, 2026-12-13); with content processes tabs stay blank |
 
 ## Planned, not started
 

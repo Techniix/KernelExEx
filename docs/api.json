@@ -1412,6 +1412,11 @@
      "provider": "kexbases"
     },
     {
+     "name": "CreateEventA",
+     "kind": "replaced",
+     "provider": "kexbases"
+    },
+    {
      "name": "CreateEventExA",
      "kind": "new",
      "provider": "kexrt"
@@ -1423,7 +1428,7 @@
     },
     {
      "name": "CreateEventW",
-     "kind": "mslu",
+     "kind": "replaced",
      "provider": "kexbasen"
     },
     {
@@ -1437,8 +1442,13 @@
      "provider": "kexbases"
     },
     {
+     "name": "CreateFileMappingA",
+     "kind": "replaced",
+     "provider": "kexbases"
+    },
+    {
      "name": "CreateFileMappingW",
-     "kind": "mslu",
+     "kind": "replaced",
      "provider": "kexbasen"
     },
     {
@@ -1477,6 +1487,11 @@
      "provider": "kexbasen"
     },
     {
+     "name": "CreateMutexA",
+     "kind": "replaced",
+     "provider": "kexbases"
+    },
+    {
      "name": "CreateMutexExA",
      "kind": "new",
      "provider": "kexrt"
@@ -1488,13 +1503,18 @@
     },
     {
      "name": "CreateMutexW",
-     "kind": "mslu",
+     "kind": "replaced",
      "provider": "kexbasen"
     },
     {
      "name": "CreateProcessW",
      "kind": "mslu",
      "provider": "kexbasen"
+    },
+    {
+     "name": "CreateSemaphoreA",
+     "kind": "replaced",
+     "provider": "kexbases"
     },
     {
      "name": "CreateSemaphoreExA",
@@ -1508,7 +1528,7 @@
     },
     {
      "name": "CreateSemaphoreW",
-     "kind": "mslu",
+     "kind": "replaced",
      "provider": "kexbasen"
     },
     {
@@ -1527,8 +1547,13 @@
      "provider": "kexbasen"
     },
     {
+     "name": "CreateWaitableTimerA",
+     "kind": "replaced",
+     "provider": "kexbases"
+    },
+    {
      "name": "CreateWaitableTimerW",
-     "kind": "mslu",
+     "kind": "replaced",
      "provider": "kexbasen"
     },
     {
@@ -3103,6 +3128,11 @@
     },
     {
      "name": "NtQueryObject",
+     "kind": "new",
+     "provider": "kexrt"
+    },
+    {
+     "name": "NtQuerySection",
      "kind": "new",
      "provider": "kexrt"
     },
