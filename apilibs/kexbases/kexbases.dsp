@@ -137,6 +137,10 @@ SOURCE=.\Kernel32\HandleInfo.c
 # End Source File
 # Begin Source File
 
+SOURCE=.\Kernel32\MemQuery.c
+# End Source File
+# Begin Source File
+
 SOURCE=.\Kernel32\DirHandles.c
 # End Source File
 # Begin Source File

@@ -21,6 +21,10 @@ touchpad), earlier Dell Vostro 1440, Dell Latitude E6410 notes, MSI 848P Neo2-V.
 | Vista/7 API additions (+ MSVCRT _s, GetAdaptersAddresses, NetShareEnum, WSASendMsg for VLC 3; SList, processor/NUMA/heap queries, SETUPAPI CM_* for Notepad++/SDL2/Python; no msvcrt import since 2026-12-01) | kexrt.dll | B I (VLC/7-Zip functions: 44) E (apptest: 7-Zip 26.06, VLC 3.0.24, 2026-12-01) |
 | Directory handles: CreateFile(FILE_FLAG_BACKUP_SEMANTICS) on a folder, GetFileInformationByHandle/GetFileType/GetFileTime/GetFileSize/CloseHandle for it (Python's os.stat) | kexbases (DirHandles.c) | B I(48) E (apptest python; tests/apps/statprobe.c) |
 | GetVolumeNameForVolumeMountPointA/W (Tcl 8.6) | kexrt.dll | B I(48) |
+| VirtualQuery/VirtualQueryEx: MEM_IMAGE and section protection for module pages (VS2015+ SEH) | kexbases (MemQuery.c) | B E (vqprobe.c; Mypal's SEH works) |
+| API-set names (api-ms-win-*) mapped to our forwarders also when loaded by full path | core (resolver.cpp) | B E (Mypal loads xul.dll) |
+| NTDLL RTL_RESOURCE (Wine's) | kexrt (rtlres.c) | B E (Mypal gets past it) |
+| Tcl/Tk 8.6 in WINXP mode (settings.reg) | apilibs/settings.reg | E (apptest python: tkinter window) |
 | Get/SetHandleInformation (inherit bit in the 9x handle table) | kexbases (HandleInfo.c) | B I(48) E (apptest python: files, sockets, subprocess) |
 | VerifyVersionInfoA/W + VerSetConditionMask in the 9x modes (truthful 98/ME/95 answers) | kexbases, CORE.INI | B I(48) E (apptest sdl2) |
 | Unicode layer (MSLU replacement) | kexuni.dll | B I |
@@ -132,9 +136,9 @@ touchpad), earlier Dell Vostro 1440, Dell Latitude E6410 notes, MSI 848P Neo2-V.
 | 7-Zip 26.06 (installer, 7z, 7zG, 7zFM) | E (apptest, 2026-12-01; WINXP mode via settings.reg) |
 | Notepad++ 7.9.2 (portable) | E (apptest on core2duo, 2026-12-01; needs SSE) |
 | VLC 3.0.24 (Qt UI, audio decode, H.264 + DirectDraw) | E (apptest on core2duo, 2026-12-01); no audio device in the VM; needs SSE2 |
-| Python 3.4.4 (MSI files, unpacked) | E (apptest python on core2duo, 2026-12-13: os, hashlib, urandom, threading, json, zlib, sqlite3, ctypes, socket, subprocess); tkinter crashes |
+| Python 3.4.4 (MSI files, unpacked) | E (apptest python on core2duo, 2026-12-13: os, hashlib, urandom, threading, json, zlib, sqlite3, ctypes, socket, subprocess, tkinter window) |
 | SDL2 2.32.10 (official SDL2.dll + tests/apps/sdl2test.c) | E (apptest sdl2, 2026-12-13: video/renderer, timers, events, threads, audio subsystem, joysticks) |
-| Mypal 68.14 | not yet: "Couldn't load XPCOM" (2026-12-13; earlier it blocked in xul.dll) |
+| Mypal 68.14 | not yet: xul.dll runs, then MOZ_RELEASE_ASSERT in SharedStringMap (2026-12-13; docs/WIN98.md) |
 
 ## Planned, not started
 

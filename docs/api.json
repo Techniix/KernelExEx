@@ -2777,6 +2777,16 @@
      "provider": "kexbases"
     },
     {
+     "name": "VirtualQuery",
+     "kind": "replaced",
+     "provider": "kexbases"
+    },
+    {
+     "name": "VirtualQueryEx",
+     "kind": "replaced",
+     "provider": "kexbases"
+    },
+    {
      "name": "WaitNamedPipeW",
      "kind": "mslu",
      "provider": "kexbasen"
@@ -3103,6 +3113,31 @@
     },
     {
      "name": "NtWaitForKeyedEvent",
+     "kind": "new",
+     "provider": "kexrt"
+    },
+    {
+     "name": "RtlAcquireResourceExclusive",
+     "kind": "new",
+     "provider": "kexrt"
+    },
+    {
+     "name": "RtlAcquireResourceShared",
+     "kind": "new",
+     "provider": "kexrt"
+    },
+    {
+     "name": "RtlDeleteResource",
+     "kind": "new",
+     "provider": "kexrt"
+    },
+    {
+     "name": "RtlInitializeResource",
+     "kind": "new",
+     "provider": "kexrt"
+    },
+    {
+     "name": "RtlReleaseResource",
      "kind": "new",
      "provider": "kexrt"
     }

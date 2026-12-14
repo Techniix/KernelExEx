@@ -727,7 +727,14 @@ static BOOL WINAPI IsKnownKexDLL(char* name, const char* ext)
 			}
 		}
 
-		if (!len || (len == system_path_len && !strncmp(name, system_path, len)))
+		/* API-set names (api-ms-win-*, ext-ms-win-*) are virtual on Windows 7 and
+		 * later: the loader maps them to their host whatever folder is given. Programs
+		 * load them by full path from their own folder (Firefox-family browsers preload
+		 * their dependentlibs.list that way), which would load Microsoft's forwarders:
+		 * all at 10000000h without relocations, so the first clash fails (Mypal 68,
+		 * "Couldn't load XPCOM", 2026-12-13). Ours are found under KnownDLLs. */
+		bool apiset = !strnicmp(file, "api-ms-win-", 11) || !strnicmp(file, "ext-ms-win-", 11);
+		if (!len || apiset || (len == system_path_len && !strncmp(name, system_path, len)))
 			res = RegQueryValueEx(known_dlls_key, file, NULL, &type, (BYTE*) new_path, &size);
 		else
 			res = ERROR_INVALID_FUNCTION;

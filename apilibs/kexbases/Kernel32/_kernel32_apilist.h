@@ -47,6 +47,8 @@ BOOL WINAPI FlushFileBuffers_new(HANDLE h);
 BOOL WINAPI CloseHandle_new(HANDLE h);
 BOOL WINAPI GetHandleInformation_new(HANDLE h, LPDWORD flags);
 BOOL WINAPI SetHandleInformation_new(HANDLE h, DWORD mask, DWORD flags);
+SIZE_T WINAPI VirtualQuery_new(LPCVOID p, PMEMORY_BASIC_INFORMATION m, SIZE_T len);
+SIZE_T WINAPI VirtualQueryEx_new(HANDLE process, LPCVOID p, PMEMORY_BASIC_INFORMATION m, SIZE_T len);
 BOOL WINAPI ReadFile_fix(HANDLE hFile, LPVOID lpBuffer, DWORD nNumberOfBytesToRead, LPDWORD lpNumberOfBytesRead, LPOVERLAPPED lpOverlapped);
 BOOL WINAPI WriteFile_fix(HANDLE hFile, LPCVOID lpBuffer, DWORD nNumberOfBytesToWrite, LPDWORD lpNumberOfBytesWritten, LPOVERLAPPED lpOverlapped);
 UINT WINAPI GetTempFileNameA_fix(LPCSTR lpPathName, LPCSTR lpPrefixString, UINT uUnique, LPTSTR lpTempFileName);

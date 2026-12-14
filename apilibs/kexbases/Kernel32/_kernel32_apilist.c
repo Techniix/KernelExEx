@@ -243,6 +243,8 @@ static const apilib_named_api kernel32_named_apis[] =
 	DECL_API("VerifyVersionInfoW", VerifyVersionInfoW_WIN95),
 	DECL_API("VirtualAllocEx", VirtualAllocEx_new),
 	DECL_API("VirtualFreeEx", VirtualFreeEx_new),
+	DECL_API("VirtualQuery", VirtualQuery_new),
+	DECL_API("VirtualQueryEx", VirtualQueryEx_new),
 	DECL_API("WTSGetActiveConsoleSessionId", WTSGetActiveConsoleSessionId_new),
 	DECL_API("WideCharToMultiByte", WideCharToMultiByte_new),
 	DECL_API("WriteFile", WriteFile_fix),

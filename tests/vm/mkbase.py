@@ -202,9 +202,9 @@ SETTLE_REG = r"""REGEDIT4
 """
 
 
-def settle(disk, work):
-    """offline: MSDOS.SYS options, the disk marked clean; then once through GuestVM: the
-    Welcome screen off, Setup's source path on C:\\WIN98, a clean shutdown"""
+def settle(disk, work, emu="qemu"):
+    """offline: MSDOS.SYS options, the disk marked clean; then once through GuestVM (or
+    Box86): the Welcome screen off, Setup's source path on C:\\WIN98, a clean shutdown"""
     img = f"{disk}@@{OFF}"
     sh("mattrib", "-i", img, "-r", "-s", "-h", "::/MSDOS.SYS")
     text = subprocess.run(["mtype", "-i", img, "::/MSDOS.SYS"], capture_output=True).stdout.decode("latin-1")
@@ -228,8 +228,20 @@ def settle(disk, work):
     sh("mattrib", "-i", img, "+r", "+s", "+h", "::/MSDOS.SYS")
     subprocess.run([sys.executable, str(HERE / "fatclean.py"), str(disk), str(OFF)], check=True)
     sys.path.insert(0, str(HERE))
-    from guestvm import GuestVM
     (work / "settle.reg").write_bytes(SETTLE_REG.replace("\n", "\r\n").encode("latin-1"))
+    if emu == "86box":
+        from box86 import Box86
+        with Box86(work / "g", base=disk, keep=True) as b:
+            b.agent.put(str(work / "settle.reg"), "C:\\SETTLE.REG")
+            b.agent.run("C:\\WINDOWS\\REGEDIT.EXE /s C:\\SETTLE.REG", timeout_ms=60000)
+            b.agent.rm("C:\\SETTLE.REG")
+            b.agent.restart(shutdown=True)
+            time.sleep(60)
+            settled = b.disk
+        subprocess.run([sys.executable, str(HERE / "fatclean.py"), str(settled), str(OFF)], check=True)
+        shutil.copy(settled, work / "settled.img")
+        return work / "settled.img"
+    from guestvm import GuestVM
     with GuestVM(work / "g", base=disk, keep=True, wizards=True) as g:   # Enter answers the logon box and New Hardware wizards
         g.agent.put(str(work / "settle.reg"), "C:\\SETTLE.REG")
         g.agent.run("C:\\WINDOWS\\REGEDIT.EXE /s C:\\SETTLE.REG", timeout_ms=60000)
@@ -274,6 +286,76 @@ def page_signature(ppm):
     return im.crop((76, 60, 562, 420)).resize((48, 36)).tobytes()
 
 
+def install_86box(work, disk, fl, a):
+    """Setup on 86Box: the BIOS's "Press F1" and the floppy's boot menu answered from the
+    text screen, the floppy ejected once Setup runs from the hard disk (its menu would
+    otherwise come back at every restart), the OEM wizard pages and the desktop detected
+    as with QEMU"""
+    sys.path.insert(0, str(HERE))
+    from box86 import start_machine, press
+    p, ctl = start_machine(work, disk, floppy=fl)
+    def text():
+        try:
+            r = ctl("text")
+        except RuntimeError:
+            return ""
+        return " ".join(bytes.fromhex(x).decode("cp437", "replace") for x in r.get("chars", []))
+    t0 = time.time()
+    n, last, menu_done, ejected, desktops = 0, 0, False, False, 0
+    prev_sig, same_since = None, time.time()
+    try:
+        while p.poll() is None and time.time() - t0 < a.timeout:
+            time.sleep(2)
+            s = text()
+            if "Press F1" in s:
+                press(ctl, "f1")
+            if not menu_done and "Boot from CD-ROM" in s:
+                press(ctl, "2")
+                press(ctl, "ret")
+                menu_done = True
+            keys = work / "sendkeys"
+            if keys.exists():
+                for k in keys.read_text().split():
+                    press(ctl, k)
+                keys.unlink()
+            if time.time() - last >= 30:
+                last = time.time()
+                n += 1
+                now = work / "now.png"
+                try:
+                    ctl(f"screenshot {now}")
+                    shutil.copy(now, work / "shots" / f"s{n:04d}.png")
+                except RuntimeError:
+                    continue
+                sig = page_signature(now)
+                if sig and not ejected:   # Setup's graphical part runs from C: now
+                    ctl("fdd eject 0")
+                    ejected = True
+                if sig and sig == prev_sig and time.time() - same_since > 90:
+                    press(ctl, "alt-a")
+                    press(ctl, "ret")
+                    same_since = time.time()
+                elif sig != prev_sig:
+                    prev_sig, same_since = sig, time.time()
+                desktops = desktops + 1 if desktop_shown(now) else 0
+                if desktops >= 3:
+                    time.sleep(60)
+                    break
+                if (work / "stop").exists():
+                    break
+    finally:
+        print(f"{n} screenshots in {work}/shots")
+        try:
+            ctl("quit")
+        except Exception:
+            pass
+        try:
+            p.wait(30)
+        except subprocess.TimeoutExpired:
+            p.kill()
+        subprocess.run([sys.executable, str(HERE / "fatclean.py"), str(disk), str(OFF)], capture_output=True)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--cd", default="/home/claude/w98/win98se.iso")
@@ -283,17 +365,24 @@ def main():
     ap.add_argument("--size-mb", type=int, default=2048)
     ap.add_argument("--timeout", type=int, default=4 * 3600)
     ap.add_argument("--settle-only", action="store_true", help="only settle WORK/disk.img into --out")
+    ap.add_argument("--emu", choices=("qemu", "86box"), default="qemu",
+                    help="86box: install on tests/vm/box86.py's machine (ASUS P3B-F, i440BX)")
     a = ap.parse_args()
     work = Path(a.work)
     work.mkdir(parents=True, exist_ok=True)
     if a.settle_only:
-        subprocess.run(["cp", "--sparse=always", str(settle(work / "disk.img", work)), a.out], check=True)
+        subprocess.run(["cp", "--sparse=always", str(settle(work / "disk.img", work, a.emu)), a.out], check=True)
         print(f"{a.out} written")
         return
     (work / "shots").mkdir(exist_ok=True)
     key = Path(a.key).read_text().strip()
     fl = make_floppy(a.cd, work)
     disk = make_disk(a.cd, key, work, a.size_mb)
+    if a.emu == "86box":
+        install_86box(work, disk, fl, a)
+        subprocess.run(["cp", "--sparse=always", str(settle(disk, work, "86box")), a.out], check=True)
+        print(f"{a.out} written")
+        return
     mon = str(work / "mon.sock")
     if os.path.exists(mon):
         os.remove(mon)

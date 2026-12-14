@@ -326,12 +326,24 @@ static DWORD WINAPI k_NetGetDCName(LPCWSTR server, LPCWSTR domain, LPBYTE *buf)
 }
 
 /* ---------------- tables (sorted by strcmp) ---------------- */
+/* rtlres.c */
+void WINAPI k_RtlInitializeResource(void *r);
+void WINAPI k_RtlDeleteResource(void *r);
+BYTE WINAPI k_RtlAcquireResourceExclusive(void *r, BYTE wait);
+BYTE WINAPI k_RtlAcquireResourceShared(void *r, BYTE wait);
+void WINAPI k_RtlReleaseResource(void *r);
+
 const kexrt_api kexrt_ntdll_apis[] = {
 	{ "NtCreateKeyedEvent", (unsigned long)k_NtCreateKeyedEvent },
 	{ "NtOpenKeyedEvent", (unsigned long)k_NtOpenKeyedEvent },
 	{ "NtQueryObject", (unsigned long)k_NtQueryObject },
 	{ "NtReleaseKeyedEvent", (unsigned long)k_NtReleaseKeyedEvent },
 	{ "NtWaitForKeyedEvent", (unsigned long)k_NtWaitForKeyedEvent },
+	{ "RtlAcquireResourceExclusive", (unsigned long)k_RtlAcquireResourceExclusive },
+	{ "RtlAcquireResourceShared", (unsigned long)k_RtlAcquireResourceShared },
+	{ "RtlDeleteResource", (unsigned long)k_RtlDeleteResource },
+	{ "RtlInitializeResource", (unsigned long)k_RtlInitializeResource },
+	{ "RtlReleaseResource", (unsigned long)k_RtlReleaseResource },
 };
 const int kexrt_ntdll_count = sizeof(kexrt_ntdll_apis) / sizeof(kexrt_ntdll_apis[0]);
 

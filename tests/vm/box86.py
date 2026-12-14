@@ -133,6 +133,75 @@ def ini(sections):
     return "\n".join(out)
 
 
+def start_machine(work, disk, floppy=None, extra=None, cd=CD):
+    """write WORK/86box.cfg for MACHINE with DISK (and FLOPPY in drive A:, which the
+    BIOS boots first), start 86Box headless with its automation socket, release the GDB
+    stub; returns (process, Control)"""
+    work = Path(work)
+    size = Path(disk).stat().st_size
+    cyl = size // (128 * 63 * 512)   # the BIOS geometry the image was partitioned for
+    cfg = {k: dict(v) for k, v in MACHINE.items()}
+    cfg["General"] = {"vid_renderer": "qt_software", "confirm_exit": "0", "confirm_reset": "0",
+                      "confirm_save": "0", "sound_type": "float"}
+    cfg["Hard disks"] = {"hdd_01_parameters": f"63, 128, {cyl}, 0, ide",
+                         "hdd_01_fn": str(disk), "hdd_01_ide_channel": "0:0"}
+    fdd = {"fdd_01_type": "35_2hd", "fdd_01_fn": str(floppy)} if floppy else {"fdd_01_type": "none"}
+    cfg["Floppy and CD-ROM drives"] = dict(fdd, fdd_02_type="none", cdrom_01_parameters="1, atapi",
+                                           cdrom_01_ide_channel="1:0", cdrom_01_image_path=cd)
+    for k, v in (extra or {}).items():
+        cfg.setdefault(k, {}).update(v)
+    (work / "86box.cfg").write_text(ini(cfg))
+    sock = str(work / "auto.sock")
+    env = dict(os.environ, QT_QPA_PLATFORM="offscreen", XDG_RUNTIME_DIR="/tmp/runtime-root")
+    p = subprocess.Popen([str(BOX), "-P", str(work), "-R", str(ROMS), "-N", "-L", str(work / "86box.log"),
+                          "--automation", f"unix:{sock}", "--fast-forward"],
+                         stdout=subprocess.DEVNULL, stderr=open(work / "86box.err", "wb"),
+                         env=env, start_new_session=True)
+    ctl = Control(sock)
+    release_gdbstub(work)
+    return p, ctl
+
+
+def release_gdbstub(work):
+    """A build with the GDB stub starts with the CPU stopped, waiting for a debugger;
+    it runs once every client has disconnected: connect once and leave. The stub's
+    port (in the log, normally 12345) stays open for gdb later."""
+    port = None
+    log = Path(work) / "86box.log"
+    for _ in range(60):
+        text = log.read_text(errors="replace") if log.exists() else ""
+        if "GDB Stub: Listening on port" in text:
+            port = int(text.split("GDB Stub: Listening on port")[1].split()[0])
+            break
+        if "GDB Stub: Failed" in text:
+            return None
+        time.sleep(0.5)
+    if port:
+        s = socket.create_connection(("127.0.0.1", port), timeout=5)
+        time.sleep(1)
+        s.close()
+    return port
+
+
+# set-1 scancodes for the keys the installers press (QEMU sendkey names)
+SCAN = {"ret": 0x1C, "esc": 0x01, "tab": 0x0F, "spc": 0x39, "f1": 0x3B, "f8": 0x42, "up": 0x148,
+        "down": 0x150, "left": 0x14B, "right": 0x14D, "alt": 0x38, "shift": 0x2A, "ctrl": 0x1D,
+        **{str(i): 0x02 + (i - 1) for i in range(1, 10)}, "0": 0x0B,
+        **{c: v for c, v in zip("qwertyuiop", range(0x10, 0x1A))},
+        **{c: v for c, v in zip("asdfghjkl", range(0x1E, 0x27))},
+        **{c: v for c, v in zip("zxcvbnm", range(0x2C, 0x33))}}
+
+
+def press(ctl, name):
+    """a QEMU-style key name ("ret", "alt-a", "2") as scancodes through the automation socket"""
+    parts = name.split("-")
+    codes = [SCAN[p] for p in parts]
+    for c in codes:
+        ctl(f"key down {c:#x}")
+    for c in reversed(codes):
+        ctl(f"key up {c:#x}")
+
+
 class Box86:
     def __init__(self, work, base="/home/claude/vm/settled-cirrus-pcnet.img", run=None, keep=False, extra=None):
         self.work = Path(work)
@@ -154,29 +223,9 @@ class Box86:
                 b"/R:C:\\WINDOWS\\USER.DAT C:\\G.REG\r\nIF EXIST C:\\G.REG DEL C:\\G.REG\r\n"
             (self.work / "ae.bat").write_bytes(ae)
             subprocess.run(["mcopy", "-o", "-i", img, str(self.work / "ae.bat"), "::/AUTOEXEC.BAT"], check=True)
-        size = self.disk.stat().st_size
-        cyl = size // (128 * 63 * 512)   # the BIOS geometry the image was partitioned for
-        cfg = dict(MACHINE)
-        cfg["General"] = {"vid_renderer": "qt_software", "confirm_exit": "0", "confirm_reset": "0",
-                          "confirm_save": "0", "sound_type": "float"}
-        cfg["Hard disks"] = {"hdd_01_parameters": f"63, 128, {cyl}, 0, ide",
-                             "hdd_01_fn": str(self.disk), "hdd_01_ide_channel": "0:0"}
-        cfg["Floppy and CD-ROM drives"] = {"fdd_01_type": "none", "fdd_02_type": "none",
-                                           "cdrom_01_parameters": "1, atapi", "cdrom_01_ide_channel": "1:0",
-                                           "cdrom_01_image_path": CD}
-        for k, v in (extra or {}).items():
-            cfg.setdefault(k, {}).update(v)
-        (self.work / "86box.cfg").write_text(ini(cfg))
+        self.p, self.ctl = start_machine(self.work, self.disk, extra=extra)
         self.sock = str(self.work / "auto.sock")
         self.kxg = str(self.work / "kxg.sock")
-        env = dict(os.environ, QT_QPA_PLATFORM="offscreen", XDG_RUNTIME_DIR="/tmp/runtime-root")
-        self.p = subprocess.Popen([str(BOX), "-P", str(self.work), "-R", str(ROMS), "-N", "-L",
-                                   str(self.work / "86box.log"), "--automation", f"unix:{self.sock}",
-                                   "--fast-forward"],
-                                  stdout=subprocess.DEVNULL, stderr=open(self.work / "86box.err", "wb"),
-                                  env=env, start_new_session=True)
-        self.ctl = Control(self.sock)
-        self.release_gdbstub()
         self.bridge = SerialBridge(self.ctl, self.kxg)
         self.bridge.start()
         self.agent = None
@@ -189,24 +238,8 @@ class Box86:
             self.ctl(f"key up {c:#x}")
 
     def release_gdbstub(self):
-        """A build with the GDB stub starts with the CPU stopped, waiting for a debugger;
-        it runs once every client has disconnected: connect once and leave. The stub's
-        port (in the log, normally 12345) stays open for gdb later."""
-        port = None
-        for _ in range(60):
-            log = (self.work / "86box.log").read_text(errors="replace") if (self.work / "86box.log").exists() else ""
-            if "GDB Stub: Listening on port" in log:
-                port = int(log.split("GDB Stub: Listening on port")[1].split()[0])
-                break
-            if "GDB Stub: Failed" in log:
-                return None
-            time.sleep(0.5)
-        if port:
-            s = socket.create_connection(("127.0.0.1", port), timeout=5)
-            time.sleep(1)
-            s.close()
-        self.gdb_port = port
-        return port
+        self.gdb_port = release_gdbstub(self.work)
+        return self.gdb_port
 
     def text_has(self, s):
         """the text-mode screen contains s (False in graphics modes)"""

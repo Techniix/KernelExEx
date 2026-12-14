@@ -3,12 +3,16 @@
 nor KernelExEx provides. The first step of getting a program running: the list says
 what KernelExEx's API libraries still lack for it.
 
-usage: appcheck.py [--delay] DIR_OR_FILES...   (every .exe/.dll found; DLLs the application
+usage: appcheck.py [--delay] [--mode=NAME] DIR_OR_FILES...   (every .exe/.dll found; DLLs the application
        ships itself count as present). Without --delay: the ordinary imports, which must all
        resolve for a module to load; --delay: the delay-loaded ones, which only matter when
        the program reaches code that uses them (often guarded by a Windows version check).
 Sources: net/tools/exports/win98se (98 SE's own export tables), docs/api.json (what
 KernelExEx adds or replaces), and the DLLs KernelExEx ships whole (kexrt, kexuni...).
+--mode: the KernelEx compatibility mode the program runs in (apilibs/CORE.INI section, e.g.
+WINXP; default DCFG1, KernelEx's default mode, on 98 SE). Functions the mode maps to "none"
+are reported as missing in that mode: the API tables have them, but the program does not
+get them (SDL2's VerSetConditionMask was hidden like that until 2026-12-13).
 """
 import json
 import os
@@ -99,8 +103,39 @@ def known():
     return have
 
 
+def hidden_in_mode(mode, host="98"):
+    """{DLL: {function}} that CORE.INI maps to "none" for mode (inherit chain followed;
+    [X.names] and the host's [X.names.98]; the nearest section decides)"""
+    sec, cur = {}, None
+    for line in (ROOT / "apilibs/CORE.INI").read_text(errors="replace").splitlines():
+        line = line.strip()
+        if line.startswith("[") and line.endswith("]"):
+            cur = line[1:-1]
+            sec.setdefault(cur, {})
+        elif cur and "=" in line and not line.startswith(";"):
+            k, v = line.split("=", 1)
+            sec[cur][k.strip()] = v.strip()
+    chain, m = [], mode
+    while m and m not in chain:
+        chain.append(m)
+        m = sec.get(m, {}).get("inherit")
+    decided = {}
+    for m in chain:   # nearest first: its entries win
+        for s in (f"{m}.names.{host}", f"{m}.names"):
+            for k, v in sec.get(s, {}).items():
+                decided.setdefault(k.upper(), v)
+    out = defaultdict(set)
+    for k, v in decided.items():
+        if v.lower() == "none" and "." in k:
+            dll, fn = k.split(".", 1)
+            out[dll + ".DLL"].add(fn)
+    return out
+
+
 def main():
     delay = "--delay" in sys.argv
+    mode = next((x.split("=", 1)[1] for x in sys.argv if x.startswith("--mode=")), "DCFG1")
+    hidden = {d: {f.upper() for f in fs} for d, fs in hidden_in_mode(mode).items()}
     files = []
     for a in [x for x in sys.argv[1:] if not x.startswith("--")]:
         p = Path(a)
@@ -123,7 +158,9 @@ def main():
                 unknown_dlls[dll].add(f.name)
                 continue
             for fn in fns:
-                if fn not in have[dll] and not fn.startswith("#"):
+                if fn.startswith("#"):
+                    continue
+                if fn not in have[dll] or fn.upper() in hidden.get(dll, ()):
                     missing[dll][fn].add(f.name)
     for dll in sorted(unknown_dlls):
         print(f"DLL not on 98 SE / KernelExEx: {dll} (used by {', '.join(sorted(unknown_dlls[dll])[:4])})")
@@ -133,7 +170,7 @@ def main():
             users = sorted(missing[dll][fn])
             print(f"{dll}!{fn}  ({len(users)}: {', '.join(users[:3])}{'...' if len(users) > 3 else ''})")
             n += 1
-    print(f"{n} missing functions, {len(unknown_dlls)} unknown DLLs, {len(files)} files")
+    print(f"{n} missing functions in mode {mode}, {len(unknown_dlls)} unknown DLLs, {len(files)} files")
 
 
 if __name__ == "__main__":

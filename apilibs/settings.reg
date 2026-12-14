@@ -59,6 +59,10 @@ REGEDIT4
 "*\\MYPAL.EXE"="WINXP"
 "*MYPAL*\\XUL.DLL"="WINXP"
 "%WINDIR%\\SYSTEM\\MSIEXEC.EXE"="DCFG1"
+;-Tcl/Tk 8.6 (Python 3.x tkinter, other Tcl programs): Tcl_Panic "Windows 9x is not a
+;  supported platform" from its version check; the Tcl DLL alone sees Windows XP
+"*\\TCL86T.DLL"="WINXP"
+"*\\TCL86.DLL"="WINXP"
 ;-Opera
 "*\\OPERA_11*_SETUP.EXE"="WINXP"
 "*\\OPERA.EXE"="NT2K"

@@ -343,6 +343,32 @@ Rules and procedures are in `CLAUDE.md`; this file is facts.
   API returns through a slot above the call's; an api-ms-win forwarder's stub and the
   KERNEL32 stub it calls share a slot), Mypal 68 runs to "Couldn't load XPCOM" with a
   312 KB log instead of fatal exception 0E (2026-12-13).
+- **VirtualQuery on 9x reports every page as MEM_PRIVATE**, image pages included, and an
+  image's read-only data as PAGE_READWRITE (tests/apps/vqprobe.c, 98 SE). VCRUNTIME140's
+  _except_handler3 trusts an SEH scope table only in MEM_IMAGE memory, so every
+  __try/__except of a VS2015+ program was skipped (Mypal: exception 406D1388 from thread
+  naming unhandled). kexbases now answers like NT for pages of loaded modules
+  (MEM_IMAGE, AllocationProtect PAGE_EXECUTE_WRITECOPY, each section's protection, region
+  clipped to the section). 2026-12-13.
+- **API-set DLLs loaded by full path**: Firefox-family launchers preload dependentlibs.list
+  with full paths (C:\MYPAL\api-ms-win-crt-runtime-l1-1-0.dll), which bypassed KernelEx's
+  KnownDLLs and loaded Microsoft's forwarders (fixed base 10000000h, no relocations: the
+  first one clashed with mozglue, "Couldn't load XPCOM"). KernelEx now maps api-ms-win-*
+  and ext-ms-win-* names through KnownDLLs whatever the folder, as Windows 7+ does
+  (core/resolver.cpp IsKnownKexDLL). 2026-12-13.
+- NTDLL RTL_RESOURCE (RtlInitializeResource, Acquire...Shared/Exclusive, Release, Delete):
+  not on 98; Mozilla asserts without it. kexrt has Wine's implementation (rtlres.c).
+- **Tcl 8.6 refuses Windows 9x**: Tcl_Panic "Windows 9x is not a supported platform"
+  (exception 03 in TCL86T.DLL) from its GetVersionEx check. settings.reg gives TCL86T.DLL /
+  TCL86.DLL the WINXP mode; Python 3.4's tkinter then opens its window (apptest python,
+  2026-12-13).
+- Mypal 68 after these (2026-12-13): xul.dll loads and runs; it stops at
+  MOZ_RELEASE_ASSERT(result.isOk()) in SharedStringMap's constructor (xul RVA 0x1B28E69,
+  E_FAIL from the AutoMemMap init at RVA 0x1B28EA0). File-mapping steps of MemMapSnapshot
+  work on 98 (tests/apps/mapprobe.c). With the API logger on, CONCRT140 instead ends in an
+  uncaught C++ exception right after looking up ADVAPI32's ETW functions
+  (RegisterTraceGuidsW, TraceEvent, GetTraceLoggerHandle...): possibly a logger effect on
+  unwinding, possibly real.
 - kexrt KEXRT_TRACE=1 (environment): waits over 5 s in kexrt's locks, condition
   variables and keyed events go to C:\KEXRT.LOG with the stack's code addresses.
 
