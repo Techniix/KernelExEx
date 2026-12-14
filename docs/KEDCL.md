@@ -78,3 +78,6 @@ The report is plain text so it can be attached to a bug report or pasted into a 
   checks the driver's debug log (expected and forbidden lines). Cases: `hda`, `ac97`.
   Playback check (Sound Recorder into QEMU's WAV capture) is written but off: after the
   restart Windows finds no sound device, with the old kexhda as well; to investigate.
+  Superseded by tests/bench/audiotest.py (2026-12-14): set up as a user does (setup /S on
+  a clean 98 with the device), the sound device is there after every restart; the real
+  bug was a stale buffer list on the second stream (docs/WIN98.md, Sound). Fixed.

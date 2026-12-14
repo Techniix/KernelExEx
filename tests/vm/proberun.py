@@ -36,7 +36,7 @@ def build(name, plain98):
     sub = ["--subsystem", "windows:4.0", "--major-os-version", "4", "--minor-os-version", "0"] if plain98 \
         else ["--subsystem", "windows"]
     subprocess.run(["ld.lld", "-m", "i386pe", *sub, "-e", "_entrypoint", str(obj), f"-L{SDK}/lib",
-                    "-lkernel32", "-luser32", "-ladvapi32", "-lwsock32", "-o", str(exe)], check=True)
+                    "-lkernel32", "-luser32", "-ladvapi32", "-lwsock32", "-lwinmm", "-o", str(exe)], check=True)
     return exe
 
 

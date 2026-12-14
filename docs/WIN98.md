@@ -227,6 +227,19 @@ Rules and procedures are in `CLAUDE.md`; this file is facts.
   sbemul.sys gives DOS boxes Sound Blaster emulation (our INFs include it).
 - Intel PCH HD Audio (3B56 etc.): clear no-snoop (PCI 78h bit 11) or the controller reads
   stale buffer data. Other chipset fixes: kexhda.c pci_quirks (after WDMHDA / Linux).
+- QEMU's intel-hda stream reset (SD_CTL SRST) leaves LPIB at the old position; it is
+  cleared only when the stream runs again (intel_hda_parse_bdl) or the device resets. Real
+  controllers clear it at the reset. kexhda decided "fresh stream, program the buffer list"
+  by LPIB == 0, so a second stream ran on the first one's freed buffer list: loud but
+  garbled (about 1 kHz instead of 440 Hz, channels unequal) and waveOut never finished.
+  Now a per-stream flag decides, and GetPosition reports 0 until the stream runs
+  (tests/bench/audiotest.py --debug, kexhda's port-0xE9 log, 2026-12-14). QEMU also
+  restarts LPIB at 0 on every RUN edge, so pause/resume restarts the buffer there.
+- A clean 98 with QEMU's HD Audio device asks for it at the first start ("PCI Card",
+  New Hardware wizard; no driver found, finished as is); KernelExEx setup /S then binds it
+  (kexhda.sys already in SYSTEM32\DRIVERS before the restart).
+- Checking sound by peak alone was fooled by the garbled stream: audiotest measures the
+  loudest 0.2 s for 440 Hz (zero crossings) and equal channels.
 
 ## Networking (NDIS + kexbsd)
 

@@ -632,6 +632,7 @@ typedef struct stream
 	PHYSICAL_ADDRESS buf_pa;
 	KSSTATE state;
 	ULONG bufsize;
+	int fresh;                  /* the stream registers still need this stream's descriptor */
 } STREAM;
 
 typedef struct wave
@@ -726,11 +727,17 @@ static void bdl_fill(STREAM *s)
 	}
 }
 
+static volatile ULONG g_irqs, g_sd_irqs;   /* interrupts taken: all ours / the output stream's */
+
 static NTSTATUS STDMETHODCALLTYPE st_SetState(IMiniportWaveCyclicStream *This, KSSTATE state)
 {
 	STREAM *s = THISOF(STREAM, This);
 	ADAPTER *ad = s->wave->ad;
 	int o = SD(ad->out_sd);
+	/* the state change with the stream's registers and the interrupts so far: a stream
+	   that never advances shows which of DMA, position or interrupt is missing */
+	DPRINT("kexhda: state %d -> %d, ctl %02x sts %02x lpib %lu intctl %08lx, irqs %lu/%lu\n", (int) s->state,
+	       (int) state, R8(o + SD_CTL), R8(o + SD_STS), R32(o + SD_LPIB), R32(INTCTL), g_irqs, g_sd_irqs);
 	if (state == s->state)
 		return STATUS_SUCCESS;
 	switch (state)
@@ -738,9 +745,13 @@ static NTSTATUS STDMETHODCALLTYPE st_SetState(IMiniportWaveCyclicStream *This, K
 	case KSSTATE_RUN:
 		if (s->state != KSSTATE_PAUSE)
 			break;
-		if (!(R8(o + SD_CTL) & CTL_RUN) && R32(o + SD_LPIB) == 0)
+		if (s->fresh)
 		{
-			/* fresh start (after a reset): program the descriptor */
+			/* fresh start (a new stream, or after a reset): program the descriptor. Not
+			   decided by LPIB alone: QEMU's stream reset leaves LPIB at the old position,
+			   so a second stream kept the first one's freed buffer list and played
+			   whatever was left there (audiotest, 2026-12-14) */
+			s->fresh = 0;
 			W32(o + SD_BDPL, s->bdl_pa.LowPart);
 			W32(o + SD_BDPU, 0);
 			W32(o + SD_CBL, BUF_SIZE);
@@ -759,7 +770,10 @@ static NTSTATUS STDMETHODCALLTYPE st_SetState(IMiniportWaveCyclicStream *This, K
 	case KSSTATE_STOP:
 	case KSSTATE_ACQUIRE:
 		if (s->state == KSSTATE_RUN || s->state == KSSTATE_PAUSE)
+		{
 			sd_reset(ad);   /* back to position 0, as the port expects */
+			s->fresh = 1;
+		}
 		break;
 	}
 	s->state = state;
@@ -770,7 +784,9 @@ static NTSTATUS STDMETHODCALLTYPE st_GetPosition(IMiniportWaveCyclicStream *This
 {
 	STREAM *s = THISOF(STREAM, This);
 	ADAPTER *ad = s->wave->ad;
-	*pos = R32(SD(ad->out_sd) + SD_LPIB) % BUF_SIZE;
+	/* not started since the reset: position 0, whatever LPIB still holds (QEMU clears it
+	   only when the stream runs again; real controllers clear it at the reset) */
+	*pos = s->fresh ? 0 : R32(SD(ad->out_sd) + SD_LPIB) % BUF_SIZE;
 	return STATUS_SUCCESS;
 }
 
@@ -943,6 +959,7 @@ static NTSTATUS STDMETHODCALLTYPE wv_NewStream(IMiniportWaveCyclic *This, PMINIP
 	s->ref = 1;
 	s->wave = w;
 	s->state = KSSTATE_STOP;
+	s->fresh = 1;
 	/* one buffer: the audio, then the descriptor list */
 	st = w->port->lpVtbl->NewMasterDmaChannel(w->port, &s->dma, NULL, NULL, BUF_SIZE + NBDL * sizeof(struct bdl),
 	                                          TRUE, FALSE, Width32Bits, MaximumDmaSpeed);
@@ -1280,6 +1297,9 @@ static NTSTATUS NTAPI isr(PINTERRUPTSYNC sync, PVOID ctx)
 	is = R32(INTSTS);
 	if (!(is & 0x80000000u) || is == 0xffffffffu)
 		return STATUS_UNSUCCESSFUL;   /* not ours: the line is shared */
+	g_irqs++;
+	if (is & (1u << ad->out_sd))
+		g_sd_irqs++;
 	if (is & 0x40000000u)
 		W8(RIRBSTS, 0x05);
 	st = R8(SD(ad->out_sd) + SD_STS);

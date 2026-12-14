@@ -98,6 +98,15 @@ def same_screen(a, b):
     return diff < len(a) // 7 // 1000
 
 
+def same_page(a, b):
+    """two page signatures of the same wizard page: the licence box's blinking caret and
+    the mouse pointer change a few of the 48x36 cells, so exact equality never held and
+    the licence page waited for ever (2026-12-14)"""
+    if not a or not b or len(a) != len(b):
+        return False
+    return sum(1 for x, y in zip(a, b) if abs(x - y) > 24) < 30
+
+
 def stop(q):
     if q.poll() is None:
         q.kill()
@@ -181,11 +190,11 @@ try:
         elif not same_screen(img, last_img):
             last_img, img_since = img, time.time()
         sig = page_signature(now)
-        if sig and sig == prev_sig and time.time() - same_since > 90:   # an OEM first-start page
+        if sig and same_page(sig, prev_sig) and time.time() - same_since > 90:   # an OEM first-start page
             m.key("alt-a", 0.5)
             m.key("ret", 0.5)
             same_since = time.time()
-        elif sig != prev_sig:
+        elif not same_page(sig, prev_sig):
             prev_sig, same_since = sig, time.time()
         if desktop_shown(now):
             desktops += 1

@@ -8,6 +8,16 @@ Waiting for: E6510 results for builds 44-49 (Wi-Fi switch, KEXRES /L report, pro
 USB webcam/MIDI/floppy/UAC2 audio, Mypal with real sites: build 50).
 
 Next, in order:
+0. Sound (2026-12-14): kexhda played a second stream from the first one's freed buffer
+   list (QEMU keeps LPIB over a stream reset; the "fresh stream" test used LPIB == 0):
+   loud but garbled, waveOut never finished. Fixed (per-stream flag); tests/bench/
+   audiotest.py now passes: tone after setup and after two restarts, checked by
+   frequency and channels. Open: a "Windows protection error" at start-up was seen in 2
+   of 4 audiotest runs before the fix (none after, one run): watch for it; with the
+   HD Audio device every restart hits the QEMU first-start hang (power cycle), other
+   rigs only the first. Install stick: Setup's network identification page stopped on
+   an empty workgroup (MSBATCH [Network] Workgroup=WORKGROUP now), and the licence page
+   test detection was fixed (installtest same_page).
 1. Mypal 68 loads http and https pages from the network in QEMU (build 50 as installed:
    apptest NOFRESH, 35/35); WebM video plays (VP8, VP8 + Vorbis). Next: sound output
    (a sound device in the test VM: ES1370/AC97 or our HDA), real sites on the E6510.

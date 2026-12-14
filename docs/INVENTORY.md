@@ -100,7 +100,7 @@ touchpad), earlier Dell Vostro 1440, Dell Latitude E6410 notes, MSI 848P Neo2-V.
 | Component | Files | State |
 |---|---|---|
 | AC'97 | kexac97.sys | B I(7) E |
-| HD Audio (PCH quirks, codec GPIOs) | kexhda.sys | B I(29, 35) E |
+| HD Audio (PCH quirks, codec GPIOs) | kexhda.sys | B I(29, 35) E (playback: tests/bench/audiotest.py, a 440 Hz tone after setup and after 2 restarts, QEMU intel-hda, 2026-12-14; stream-restart fix for build 51) |
 | USB audio: Windows' usbaudio / usb-wdm-free uac1/uac2 on kexehci | | E (uac1 plays) |
 
 ## Display and 3D

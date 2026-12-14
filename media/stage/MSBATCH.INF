@@ -24,3 +24,9 @@ HKCU,"Software\Microsoft\Windows\CurrentVersion\RunOnce","KernelExEx",,"C:\KEXIN
 ; Windows 98 crashes with much more than 1 GB of RAM: use the first 1 GB
 system.ini,386Enh,,"MaxPhysPage=40000"
 system.ini,vcache,,"MaxFileCache=262144"
+
+[Network]
+; Setup's own default workgroup: in batch mode the box comes up empty and Setup
+; will not close the network identification page without one (stick install test,
+; 2026-12-14); the user can still change it in Control Panel, Network
+Workgroup="WORKGROUP"
