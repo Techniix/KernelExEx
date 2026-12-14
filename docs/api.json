@@ -1372,6 +1372,11 @@
      "provider": "kexrt"
     },
     {
+     "name": "CloseHandle",
+     "kind": "replaced",
+     "provider": "kexbases"
+    },
+    {
      "name": "CommConfigDialogW",
      "kind": "mslu",
      "provider": "kexbasen"
@@ -1712,6 +1717,11 @@
      "provider": "kexrt"
     },
     {
+     "name": "FlushFileBuffers",
+     "kind": "replaced",
+     "provider": "kexbases"
+    },
+    {
      "name": "FlushProcessWriteBuffers",
      "kind": "new",
      "provider": "kexrt"
@@ -1852,8 +1862,28 @@
      "provider": "kexbases"
     },
     {
+     "name": "GetFileInformationByHandle",
+     "kind": "replaced",
+     "provider": "kexbases"
+    },
+    {
+     "name": "GetFileSize",
+     "kind": "replaced",
+     "provider": "kexbases"
+    },
+    {
      "name": "GetFileSizeEx",
      "kind": "new",
+     "provider": "kexbases"
+    },
+    {
+     "name": "GetFileTime",
+     "kind": "replaced",
+     "provider": "kexbases"
+    },
+    {
+     "name": "GetFileType",
+     "kind": "replaced",
      "provider": "kexbases"
     },
     {

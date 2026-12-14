@@ -86,6 +86,10 @@ REGEDIT4
 "*\\OPENGL32.DLL"=dword:00000001
 "*\\ATIO9XXX.DLL"=dword:00000001
 "*\\NVOPENGL.DLL"=dword:00000001
+;-KernelEx's own API logger (ApiHook, diagnostic builds only): it must run on the plain
+;  Windows functions, or its heap and file calls go through the API libraries it is
+;  logging before they are set up (fatal exception 0E in VWIN32 with Mypal, 2026-12)
+"*\\KEXAPIHOOK.DLL"=dword:00000001
 ;-PunkBuster
 "*\\PBCL.DLL"=dword:00000001
 "*\\PBCLS.DLL"=dword:00000001

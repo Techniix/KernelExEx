@@ -61,9 +61,11 @@ def main():
 
 By yeokm1 and contributors: {REPO}
 Free software under the GNU General Public License, version 2 or later
-(LICENSE.TXT). The drivers are the project's own builds, unchanged, from
-commit {rev} (release 0.1.12), each checked against its SHA256.TXT;
-their source is in the same repository (src/).
+(LICENSE.TXT). Source: commit {rev} (release 0.1.12). These drivers
+are built by KernelExEx from that source (toolchain/wdm/build_usbwdm.py, clang, no
+Microsoft tools): usbcom, absptr, uvcm2 (uvc98), usbmidi, the libusb0 driver and
+uac2wdm (uac2). The others are the project's own builds, unchanged, each checked
+against its SHA256.TXT.
 
 usbcom   USB serial adapters (CDC-ACM and common chips) as COM ports
 usbprn   USB printers and USB-to-parallel cables (ports USB001, ...)
@@ -77,8 +79,10 @@ usbmidi  USB MIDI
 absptr   absolute pointing devices (virtual machines' USB tablet)
 libusb0  libusb-win32 0.1.12.2 (driver and library, for programs that use it)
 
-Webcams and USB audio need isochronous transfers: they work on Windows' own
-USB drivers (UHCI/OHCI ports), not yet on KernelExEx's USB 2.0 driver.
+Webcams and USB audio need isochronous transfers. They work on Windows' own USB
+drivers (UHCI/OHCI ports) and, for USB 2.0 (high-speed) devices, on KernelExEx's
+USB 2.0 driver (tested in the emulator). USB 1.1 audio devices plugged into a USB 2.0
+port through a hub are not tested on real hardware yet.
 Known issues and everything else: {REPO}
 """.replace("\n", "\r\n").encode())
     print(f"{out}: {len(DRIVERS)} drivers from {rev}")

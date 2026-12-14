@@ -326,6 +326,11 @@ Rules and procedures are in `CLAUDE.md`; this file is facts.
 
 ## Toolchain facts
 
+- mingw-w64 headers: master works (prepare_sdk.py); v12.0.0's crt/swprintf.inl fails with
+  "undeclared identifier vsnwprintf" in the core build (2026-12-13). The WDM builds want the
+  checkout at /home/claude/thirdparty/mingw-w64 (toolchain/wdm/wdm.py).
+- WINVBE's build needs Python's pefile (tools/pe2flat.py).
+
 - Our VxDs: mingw + toolchain/vxd/le_link.py (LE) + check_vxd.py. WDM drivers:
   toolchain/wdm (our own SDK in /home/claude/build/sdk). 16-bit drivers: Open Watcom 2
   (/home/claude/ow; some projects hard-code /opt/watcom: symlink).
@@ -352,9 +357,31 @@ Rules and procedures are in `CLAUDE.md`; this file is facts.
 
 ## Test rig (QEMU)
 
-- Base image: /home/claude/vm/settled-cirrus-pcnet.img (Korean 98 SE, all bench hardware
-  set up: Cirrus, PCnet at 03.0, CD drive; MSMOUSE; Welcome off; kexidle in Run). The old
-  net-pci.img under `-nodefaults`/no NIC stops at a black screen or fatal exception 06.
+- A fresh session has none of the machine: `sh toolchain/setup_env.sh` rebuilds the
+  toolchain and every component (about 25 minutes); the base image comes from
+  tests/vm/mkbase.py (about 45 minutes under TCG), the KernelExEx image from kexbase.py.
+- Base image (since 2026-12-13): /home/claude/vm/settled-cirrus-pcnet.img is **English**
+  98 SE OEM (4.10.2222 A), made by tests/vm/mkbase.py: the CD's WIN98 folder copied to
+  C:\WIN98 (SourcePath, so driver installs never ask for the CD), Setup run from DOS
+  with MSBATCH.INF and /p i, then settled (MSDOS.SYS BootMenu/BootWarn/Logo/AutoScan 0,
+  Welcome off, Windows Logon primary). Code page cp1252; CD /home/claude/w98/win98se.iso.
+  Until 2026-12-12 it was a Korean image (cp949): older notes here mean that one.
+- Unattended Setup facts (mkbase.py, 2026-12-13): the CD's El Torito floppy starts with its
+  own "1. Boot from Hard Disk / 2. Boot from CD-ROM" menu in its boot code (answer 2);
+  the OEM CD's first-start wizard ignores MSBATCH's Display=0 for user information,
+  licence, product key (filled from ProductKey) and Finish; Setup installs Client for
+  Microsoft Networks despite `Clients=` and makes it the primary logon, whose password box
+  then comes up at every start before the Run key: `HKLM\Network\Logon`
+  PrimaryProvider="Windows Logon" plus one blank password ends it. The first start after
+  Setup's last phase can hit the first-start hang (power cycle).
+- kexguest started from the Run key could open COM1 while Windows was still probing the
+  port (serial enumerator at logon) and stay deaf: running, never answering, fine once
+  restarted. It now re-applies its port settings every 5 s of silence and reopens the
+  port after repeated read errors (guesttest.py PASS, 2026-12-13).
+- tests/vm/ismenu.py (now in the repository) recognises the start-up menu by its
+  highlighted bar; counting text lines alone took AUTOEXEC.BAT's echo for the menu and
+  kept GuestVM from power-cycling out of a first-start hang.
+- The old net-pci.img under `-nodefaults`/no NIC stops at a black screen or fatal exception 06.
 - Machine: `-M pc -cpu pentium2 -m 256 -vga cirrus -nic user,model=pcnet -cdrom <98 CD>`.
   A different VGA or NIC model is new hardware (wizards first). The minimal QEMU master
   build (/tmp/qemu-new) has no slirp: `-nic none -device pcnet,addr=03.0`.
@@ -404,3 +431,20 @@ Rules and procedures are in `CLAUDE.md`; this file is facts.
 - QEMU's usb-serial is an FTDI FT232R (0403:6001); with usbcom it is COM3 (bench usbcom case,
   2026-12-01). `-usb` (PIIX3 UHCI) is new hardware on the base image: Windows' own USB
   driver installs first (needs the CD), then the device's wizard.
+
+## 86Box (tests/vm/box86.py)
+
+- Built from source (master, 2026-12-13: -DAUTOMATION=ON -DGDBSTUB=ON -DVNC=ON, Qt 6,
+  without FluidSynth/MUNT/Discord; needs SDL3, built from source on Ubuntu 24.04), ROMs from
+  github.com/86Box/roms. Runs headless with QT_QPA_PLATFORM=offscreen and
+  `--automation unix:PATH`: screenshots, text screen, keys, resets, and COM1 through the
+  automation socket (`serial1_device = automation`), which box86.py bridges to a UNIX
+  socket so kexguest_host.Agent works unchanged.
+- With the GDB stub built in, 86Box starts with the CPU stopped (emulated ms stays 0)
+  until a debugger has connected and gone: box86.py connects to the stub once and leaves.
+- A fresh NVRAM stops the ASUS P3B-F BIOS at "CMOS checksum error ... Press F1" (box86.py
+  answers it from the text screen).
+- The QEMU-made base image on the P3B-F (i440BX/PIIX4, Cirrus 5446, PCnet-PCI, ES1371):
+  "Windows protection error. You need to restart your computer." before any BOOTLOG.TXT
+  is written (2026-12-13). Not investigated further yet; next: install Windows in 86Box
+  itself (mkbase.py on 86Box) rather than moving a QEMU image to a different chipset.

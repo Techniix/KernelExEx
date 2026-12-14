@@ -652,3 +652,50 @@ BOOL WINAPI VerifyVersionInfoW_WIN2K8(LPOSVERSIONINFOEXW lpVersionInfo, DWORD dw
 	return common_VerifyVersionInfoW(WIN2K8, lpVersionInfo, dwTypeMask, dwlConditionMask);
 }
 
+/* Windows 9x personalities (default mode on 98 SE / ME, and the 95/98/ME modes):
+ * Windows 9x has no VerifyVersionInfo, but programs built with current SDKs (SDL2,
+ * anything using VersionHelpers.h) import it and VerSetConditionMask at load time and
+ * would not start at all. These answer truthfully for the Windows they report, so
+ * "is this Windows 2000 or later?" still says no (KernelExEx, 2026-12-13). */
+
+/* MAKE_EXPORT VerifyVersionInfoA_WIN98=VerifyVersionInfoA */
+BOOL WINAPI VerifyVersionInfoA_WIN98(LPOSVERSIONINFOEXA lpVersionInfo, DWORD dwTypeMask, 
+		DWORDLONG dwlConditionMask)
+{
+	return common_VerifyVersionInfoA(WIN98, lpVersionInfo, dwTypeMask, dwlConditionMask);
+}
+
+/* MAKE_EXPORT VerifyVersionInfoW_WIN98=VerifyVersionInfoW */
+BOOL WINAPI VerifyVersionInfoW_WIN98(LPOSVERSIONINFOEXW lpVersionInfo, DWORD dwTypeMask, 
+		DWORDLONG dwlConditionMask)
+{
+	return common_VerifyVersionInfoW(WIN98, lpVersionInfo, dwTypeMask, dwlConditionMask);
+}
+
+/* MAKE_EXPORT VerifyVersionInfoA_WINME=VerifyVersionInfoA */
+BOOL WINAPI VerifyVersionInfoA_WINME(LPOSVERSIONINFOEXA lpVersionInfo, DWORD dwTypeMask, 
+		DWORDLONG dwlConditionMask)
+{
+	return common_VerifyVersionInfoA(WINME, lpVersionInfo, dwTypeMask, dwlConditionMask);
+}
+
+/* MAKE_EXPORT VerifyVersionInfoW_WINME=VerifyVersionInfoW */
+BOOL WINAPI VerifyVersionInfoW_WINME(LPOSVERSIONINFOEXW lpVersionInfo, DWORD dwTypeMask, 
+		DWORDLONG dwlConditionMask)
+{
+	return common_VerifyVersionInfoW(WINME, lpVersionInfo, dwTypeMask, dwlConditionMask);
+}
+
+/* MAKE_EXPORT VerifyVersionInfoA_WIN95=VerifyVersionInfoA */
+BOOL WINAPI VerifyVersionInfoA_WIN95(LPOSVERSIONINFOEXA lpVersionInfo, DWORD dwTypeMask, 
+		DWORDLONG dwlConditionMask)
+{
+	return common_VerifyVersionInfoA(WIN95, lpVersionInfo, dwTypeMask, dwlConditionMask);
+}
+
+/* MAKE_EXPORT VerifyVersionInfoW_WIN95=VerifyVersionInfoW */
+BOOL WINAPI VerifyVersionInfoW_WIN95(LPOSVERSIONINFOEXW lpVersionInfo, DWORD dwTypeMask, 
+		DWORDLONG dwlConditionMask)
+{
+	return common_VerifyVersionInfoW(WIN95, lpVersionInfo, dwTypeMask, dwlConditionMask);
+}

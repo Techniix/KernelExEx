@@ -8,7 +8,7 @@ disk-image edits and restarts: copy files in, run programs, read results, restar
         code, out = g.agent.run("C:\\X.EXE /test", capture=True)
 
 GuestVM(work, base=..., qemu=..., extra=[qemu args], files={local: guest path},
-        run={name: command line for the Run key}): the image is prepared offline once
+        run={name: command line for the Run key}, env={NAME: value} (SET in AUTOEXEC.BAT)): the image is prepared offline once
 (mtools), then everything goes through the agent. agent.restart() + g.wait_agent()
 gives a fresh Windows when a test needs one.
 """
@@ -35,7 +35,7 @@ def mt(*a):
 
 class GuestVM:
     def __init__(self, work, base=BASE, qemu="qemu-system-i386", extra=(), files=None, run=None, cpu="pentium2",
-                 mem=256, keep=False, drivers=None, wizards=False):
+                 mem=256, keep=False, drivers=None, wizards=False, env=None):
         self.work = Path(work)
         self.work.mkdir(parents=True, exist_ok=True)
         self.disk = self.work / "disk.img"
@@ -65,9 +65,10 @@ class GuestVM:
         (self.work / "g.reg").write_bytes(reg)
         mt("mcopy", "-o", "-i", self.img, self.work / "g.reg", "::/G.REG")
         ae = subprocess.run(["mtype", "-i", self.img, "::/AUTOEXEC.BAT"], capture_output=True).stdout
+        sets = "".join(f"SET {k}={v}\r\n" for k, v in (env or {}).items()).encode("latin-1")   # environment for every program
         (self.work / "ae.bat").write_bytes(ae.rstrip(b"\r\n\x1a") + b"\r\nIF EXIST C:\\G.REG C:\\WINDOWS\\REGEDIT.EXE "
                                            b"/L:C:\\WINDOWS\\SYSTEM.DAT /R:C:\\WINDOWS\\USER.DAT C:\\G.REG\r\n"
-                                           b"IF EXIST C:\\G.REG DEL C:\\G.REG\r\n")
+                                           b"IF EXIST C:\\G.REG DEL C:\\G.REG\r\n" + sets)
         mt("mcopy", "-o", "-i", self.img, self.work / "ae.bat", "::/AUTOEXEC.BAT")
         for s in (self.mon, self.kxg):
             if os.path.exists(s):

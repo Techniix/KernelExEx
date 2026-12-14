@@ -1,0 +1,287 @@
+#!/usr/bin/env python3
+"""box86.py: run a test image in 86Box (period hardware, README decision 1) and drive it
+through kexguest, the way tests/vm/guestvm.py does with QEMU.
+
+    from box86 import Box86
+    with Box86("/tmp/b86", base="/home/claude/vm/kexex-installed.img") as b:
+        b.agent.put(...); b.agent.run(...)
+
+86Box is built from source with its automation socket (toolchain/setup_env.sh step
+86box: master, -DAUTOMATION=ON, SDL3 built first on Ubuntu 24.04) and runs headless
+(Qt offscreen). The socket gives screenshots, keys, resets and, with
+serial1_device = automation, the guest's COM1: a small bridge here turns that into a
+UNIX socket, so tools/kexguest_host.Agent talks to kexguest unchanged.
+
+Machine (MACHINE below): ASUS P3B-F (i440BX, the classic Windows 98 board), Pentium II
+300, 256 MB, Cirrus GD5446 PCI and PCnet-PCI (the same chips as our QEMU rig, so the
+image needs no new display or network drivers), Ensoniq AudioPCI ES1371 (a sound card,
+which the QEMU rig lacks), PS/2 mouse, the disk on the primary IDE channel, the CD on
+the secondary. The i440BX/PIIX4 chipset and the ES1371 are new hardware to an image
+made in QEMU: the first start goes through Windows' New Hardware wizards (answered).
+
+CLI: box86.py [IMAGE] [--shot PNG]: boot, wait for kexguest, print kexinfo's device
+problems, take a screenshot.
+"""
+import json
+import os
+import shutil
+import socket
+import subprocess
+import sys
+import threading
+import time
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "tools"))
+from kexguest_host import Agent  # noqa: E402
+
+BOX = Path(os.environ.get("BOX86", "/home/claude/thirdparty/86box/build/src/86Box"))
+ROMS = Path(os.environ.get("BOX86_ROMS", "/home/claude/thirdparty/86box-roms"))
+CD = "/home/claude/w98/win98se.iso"
+KEXGUEST = Path("/home/claude/build/core/kexguest.exe")
+OFF = 32256
+
+MACHINE = {
+    "Machine": {"machine": "p3bf", "cpu_family": "pentium2_deschutes", "cpu_speed": "300000000",
+                "cpu_multi": "3", "cpu_use_dynarec": "1", "fpu_type": "internal", "mem_size": "262144"},
+    "Video": {"gfxcard": "cl_gd5446_pci"},
+    "Input devices": {"mouse_type": "ps2"},
+    "Sound": {"sndcard": "es1371"},
+    "Network": {"net_01_card": "pcnetpci", "net_01_net_type": "slirp", "net_01_link": "0"},
+    "Storage controllers": {"hdc": "internal"},
+    "Ports (COM & LPT)": {"serial1_enabled": "1", "serial1_device": "automation"},
+}
+
+
+class Control:
+    """86Box's automation socket: one JSON line per request"""
+
+    def __init__(self, path, timeout=120):
+        t0 = time.time()
+        while True:
+            try:
+                self.s = socket.socket(socket.AF_UNIX)
+                self.s.connect(path)
+                break
+            except OSError:
+                if time.time() - t0 > timeout:
+                    raise
+                time.sleep(0.5)
+        self.f = self.s.makefile("rb")
+        self.lock = threading.Lock()
+
+    def __call__(self, line):
+        with self.lock:
+            self.s.sendall(line.encode() + b"\n")
+            r = json.loads(self.f.readline())
+        if not r.get("ok"):
+            raise RuntimeError(f"86Box: {line}: {r.get('error')}")
+        return r
+
+
+class SerialBridge(threading.Thread):
+    """COM1 of the guest (86Box serial automation backend) <-> a UNIX socket for Agent"""
+
+    def __init__(self, ctl, path):
+        super().__init__(daemon=True)
+        self.ctl, self.path, self.pos, self.stop = ctl, path, 0, False
+        if os.path.exists(path):
+            os.remove(path)
+        self.srv = socket.socket(socket.AF_UNIX)
+        self.srv.bind(path)
+        self.srv.listen(1)
+
+    def run(self):
+        while not self.stop:
+            c, _ = self.srv.accept()
+            c.setblocking(False)
+            self.pos = self.ctl("serial read 1 0 1")["pos"]   # only what comes after the connection
+            try:
+                while not self.stop:
+                    busy = False
+                    try:
+                        d = c.recv(16384)
+                        if not d:
+                            break
+                        for i in range(0, len(d), 4096):
+                            self.ctl("serial write 1 " + d[i:i + 4096].hex())
+                        busy = True
+                    except BlockingIOError:
+                        pass
+                    r = self.ctl(f"serial read 1 {self.pos} 65536")
+                    if r.get("data"):
+                        c.setblocking(True)
+                        c.sendall(bytes.fromhex(r["data"]))
+                        c.setblocking(False)
+                        busy = True
+                    self.pos = r.get("next", self.pos)
+                    if not busy:
+                        time.sleep(0.02)
+            except OSError:
+                pass
+            finally:
+                c.close()
+
+
+def ini(sections):
+    out = []
+    for name, kv in sections.items():
+        out.append(f"[{name}]")
+        out += [f"{k} = {v}" for k, v in kv.items()]
+        out.append("")
+    return "\n".join(out)
+
+
+class Box86:
+    def __init__(self, work, base="/home/claude/vm/settled-cirrus-pcnet.img", run=None, keep=False, extra=None):
+        self.work = Path(work)
+        self.work.mkdir(parents=True, exist_ok=True)
+        self.disk = self.work / "disk.img"
+        self.keep = keep
+        subprocess.run(["cp", "--sparse=always", str(base), str(self.disk)], check=True)
+        img = f"{self.disk}@@{OFF}"
+        subprocess.run(["mcopy", "-o", "-i", img, str(KEXGUEST), "::/WINDOWS/KEXGUEST.EXE"], check=True)
+        keys = {"KexGuest": "C:\\WINDOWS\\KEXGUEST.EXE"}
+        keys.update(run or {})
+        reg = "REGEDIT4\r\n\r\n[HKEY_LOCAL_MACHINE\\Software\\Microsoft\\Windows\\CurrentVersion\\Run]\r\n" + \
+            "".join(f'"{k}"="{v.replace(chr(92), chr(92) * 2)}"\r\n' for k, v in keys.items())
+        (self.work / "g.reg").write_text(reg)
+        subprocess.run(["mcopy", "-o", "-i", img, str(self.work / "g.reg"), "::/G.REG"], check=True)
+        ae = subprocess.run(["mtype", "-i", img, "::/AUTOEXEC.BAT"], capture_output=True).stdout
+        if b"G.REG" not in ae:
+            ae = ae.rstrip(b"\r\n\x1a") + b"\r\nIF EXIST C:\\G.REG C:\\WINDOWS\\REGEDIT.EXE /L:C:\\WINDOWS\\SYSTEM.DAT " \
+                b"/R:C:\\WINDOWS\\USER.DAT C:\\G.REG\r\nIF EXIST C:\\G.REG DEL C:\\G.REG\r\n"
+            (self.work / "ae.bat").write_bytes(ae)
+            subprocess.run(["mcopy", "-o", "-i", img, str(self.work / "ae.bat"), "::/AUTOEXEC.BAT"], check=True)
+        size = self.disk.stat().st_size
+        cyl = size // (128 * 63 * 512)   # the BIOS geometry the image was partitioned for
+        cfg = dict(MACHINE)
+        cfg["General"] = {"vid_renderer": "qt_software", "confirm_exit": "0", "confirm_reset": "0",
+                          "confirm_save": "0", "sound_type": "float"}
+        cfg["Hard disks"] = {"hdd_01_parameters": f"63, 128, {cyl}, 0, ide",
+                             "hdd_01_fn": str(self.disk), "hdd_01_ide_channel": "0:0"}
+        cfg["Floppy and CD-ROM drives"] = {"fdd_01_type": "none", "fdd_02_type": "none",
+                                           "cdrom_01_parameters": "1, atapi", "cdrom_01_ide_channel": "1:0",
+                                           "cdrom_01_image_path": CD}
+        for k, v in (extra or {}).items():
+            cfg.setdefault(k, {}).update(v)
+        (self.work / "86box.cfg").write_text(ini(cfg))
+        self.sock = str(self.work / "auto.sock")
+        self.kxg = str(self.work / "kxg.sock")
+        env = dict(os.environ, QT_QPA_PLATFORM="offscreen", XDG_RUNTIME_DIR="/tmp/runtime-root")
+        self.p = subprocess.Popen([str(BOX), "-P", str(self.work), "-R", str(ROMS), "-N", "-L",
+                                   str(self.work / "86box.log"), "--automation", f"unix:{self.sock}",
+                                   "--fast-forward"],
+                                  stdout=subprocess.DEVNULL, stderr=open(self.work / "86box.err", "wb"),
+                                  env=env, start_new_session=True)
+        self.ctl = Control(self.sock)
+        self.release_gdbstub()
+        self.bridge = SerialBridge(self.ctl, self.kxg)
+        self.bridge.start()
+        self.agent = None
+        self.wait_agent()
+
+    def key(self, *codes):
+        """press and release set-1 scancodes (0x1C Enter, 0x01 Esc ...)"""
+        for c in codes:
+            self.ctl(f"key down {c:#x}")
+            self.ctl(f"key up {c:#x}")
+
+    def release_gdbstub(self):
+        """A build with the GDB stub starts with the CPU stopped, waiting for a debugger;
+        it runs once every client has disconnected: connect once and leave. The stub's
+        port (in the log, normally 12345) stays open for gdb later."""
+        port = None
+        for _ in range(60):
+            log = (self.work / "86box.log").read_text(errors="replace") if (self.work / "86box.log").exists() else ""
+            if "GDB Stub: Listening on port" in log:
+                port = int(log.split("GDB Stub: Listening on port")[1].split()[0])
+                break
+            if "GDB Stub: Failed" in log:
+                return None
+            time.sleep(0.5)
+        if port:
+            s = socket.create_connection(("127.0.0.1", port), timeout=5)
+            time.sleep(1)
+            s.close()
+        self.gdb_port = port
+        return port
+
+    def text_has(self, s):
+        """the text-mode screen contains s (False in graphics modes)"""
+        try:
+            r = self.ctl("text")
+        except RuntimeError:
+            return False
+        return any(s.encode() in bytes.fromhex(row) for row in r.get("chars", []))
+
+    def screenshot(self, png):
+        self.ctl(f"screenshot {png}")
+        return png
+
+    def wait_agent(self, timeout=2400, wizards=True):
+        """Windows up and kexguest answering; Enter answers New Hardware wizards meanwhile"""
+        t0 = time.time()
+        last_key = time.time()
+        while time.time() - t0 < timeout:
+            if self.p.poll() is not None:
+                raise RuntimeError("86Box stopped: " + (self.work / "86box.err").read_text()[-500:])
+            try:
+                a = Agent(sock=self.kxg, timeout=20)
+                a.codepage = "cp1252"
+                print("guest:", a.ping(wait=10))
+                self.agent = a
+                return a
+            except (TimeoutError, OSError, ConnectionError):
+                pass
+            try:
+                self.screenshot(str(self.work / "now.png"))   # for a person watching the run
+            except Exception:
+                pass
+            if self.text_has("Press F1"):   # a fresh NVRAM: "CMOS checksum error, Press F1"
+                self.key(0x3B)
+            if wizards and time.time() - t0 > 240 and time.time() - last_key > 60:
+                self.key(0x1C)   # Enter: Next/Finish in the wizards, OK in "restart now?"
+                last_key = time.time()
+            time.sleep(5)
+        raise TimeoutError("kexguest did not answer in 86Box")
+
+    def close(self):
+        self.bridge.stop = True
+        try:
+            self.ctl("quit")
+        except Exception:
+            pass
+        try:
+            self.p.wait(20)
+        except subprocess.TimeoutExpired:
+            self.p.kill()
+        subprocess.run([sys.executable, str(Path(__file__).resolve().parent / "fatclean.py"), str(self.disk), str(OFF)],
+                       capture_output=True)
+        if not self.keep:
+            self.disk.unlink(missing_ok=True)
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *e):
+        self.close()
+
+
+def main():
+    args = [a for a in sys.argv[1:] if not a.startswith("--")]
+    base = args[0] if args else "/home/claude/vm/settled-cirrus-pcnet.img"
+    with Box86("/tmp/box86", base=base, keep="--keep" in sys.argv) as b:
+        a = b.agent
+        a.put("/home/claude/build/core/kexinfo.exe", "C:\\KEXINFO.EXE")
+        a.run("C:\\KEXINFO.EXE /q", timeout_ms=120000)
+        rep = a.get("C:\\KEXINFO.TXT").decode("cp1252", "replace")
+        Path("/tmp/box86-kexinfo.txt").write_text(rep)
+        print(rep[:3000])
+        print(b.screenshot("/tmp/box86.png"))
+    print("PASS")
+
+
+if __name__ == "__main__":
+    main()

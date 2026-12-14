@@ -21,11 +21,29 @@
 
 #include <windows.h>
 
+HANDLE dirh_open(LPCSTR path);	/* DirHandles.c */
+
 /* MAKE_EXPORT CreateFileA_fix=CreateFileA */
 HANDLE WINAPI CreateFileA_fix(LPCSTR lpFileName, DWORD dwDesiredAccess, 
 	DWORD dwShareMode, LPSECURITY_ATTRIBUTES lpSecurityAttributes, 
 	DWORD dwCreationDistribution, DWORD dwFlagsAndAttributes, HANDLE hTemplateFile)
 {
+	/* a directory opened as NT allows (FILE_FLAG_BACKUP_SEMANTICS): 9x cannot, so a
+	 * directory handle from DirHandles.c */
+	if ((dwFlagsAndAttributes & FILE_FLAG_BACKUP_SEMANTICS) && lpFileName &&
+			(dwCreationDistribution == OPEN_EXISTING || dwCreationDistribution == OPEN_ALWAYS))
+	{
+		DWORD lasterr = GetLastError();
+		DWORD attr = GetFileAttributesA(lpFileName);
+		if (attr != 0xFFFFFFFF && (attr & FILE_ATTRIBUTE_DIRECTORY))
+		{
+			HANDLE h = dirh_open(lpFileName);
+			if (h != INVALID_HANDLE_VALUE)
+				SetLastError(dwCreationDistribution == OPEN_ALWAYS ? ERROR_ALREADY_EXISTS : lasterr);
+			return h;
+		}
+		SetLastError(lasterr);
+	}
 	/* translate NT-specific access rights to generic ones */
 	if (dwDesiredAccess & ~0xf0010100)
 	{
@@ -40,6 +58,11 @@ HANDLE WINAPI CreateFileA_fix(LPCSTR lpFileName, DWORD dwDesiredAccess,
 	}
 	//FILE_SHARE_DELETE is not supported
 	dwShareMode &= ~FILE_SHARE_DELETE;
+	/* flags that mean nothing on 9x, for a file (directories were handled above):
+	 * BACKUP_SEMANTICS, POSIX_SEMANTICS, SESSION_AWARE, OPEN_REPARSE_POINT,
+	 * OPEN_NO_RECALL, FIRST_PIPE_INSTANCE. Python 3's os.stat passes
+	 * BACKUP_SEMANTICS | OPEN_REPARSE_POINT for every file it looks at. */
+	dwFlagsAndAttributes &= ~(0x02000000 | 0x01000000 | 0x00800000 | 0x00200000 | 0x00100000 | 0x00080000);
 	// hTemplate has to be NULL on 9x
 	hTemplateFile = NULL;
 	// special case: overlapped I/O

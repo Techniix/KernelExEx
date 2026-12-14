@@ -2,7 +2,7 @@
 
 The reference list of everything built so far. **Read it before proposing work; update it
 whenever a component changes state** (CLAUDE.md). Last full check: 2026-12-01 (repository,
-KernelEx.nsi sections, test build READMEs 1-43).
+KernelEx.nsi sections, test build READMEs 1-43); updated 2026-12-13 (build 48).
 
 States: **B** builds from source here · **I** in setup (test build where it first
 shipped) · **E** passes an emulator test (which) · **H** real-hardware result recorded ·
@@ -19,6 +19,8 @@ touchpad), earlier Dell Vostro 1440, Dell Latitude E6410 notes, MSI 848P Neo2-V.
 |---|---|---|
 | KernelEx core 4.5.2 + API extensions, compatibility modes | core/, apilibs/, vxd/ | B I(1) |
 | Vista/7 API additions (+ MSVCRT _s, GetAdaptersAddresses, NetShareEnum, WSASendMsg for VLC 3; SList, processor/NUMA/heap queries, SETUPAPI CM_* for Notepad++/SDL2/Python; no msvcrt import since 2026-12-01) | kexrt.dll | B I (VLC/7-Zip functions: 44) E (apptest: 7-Zip 26.06, VLC 3.0.24, 2026-12-01) |
+| Directory handles: CreateFile(FILE_FLAG_BACKUP_SEMANTICS) on a folder, GetFileInformationByHandle/GetFileType/GetFileTime/GetFileSize/CloseHandle for it (Python's os.stat) | kexbases (DirHandles.c) | B I(48) |
+| GetVolumeNameForVolumeMountPointA/W (Tcl 8.6) | kexrt.dll | B I(48) |
 | Unicode layer (MSLU replacement) | kexuni.dll | B I |
 | dbghelp.dll on 98's imagehlp (StackWalk64, SymFromAddr...) and normaliz.dll (IdnToAscii, Punycode from Wine) | net/dbghelp, net/normaliz | B I(46) E (Notepad++ loads them) |
 | More than 1 GB / up to 2 GB / up to ~3.5 GB RAM | KEXMEM, kexpatch /mem (PATCHMEM method, R. Loew) | B I(26-27) E (QEMU 2048/3072/3560 MB) |
@@ -27,7 +29,7 @@ touchpad), earlier Dell Vostro 1440, Dell Latitude E6410 notes, MSI 848P Neo2-V.
 | SpeedStep governor + Turbo Boost, CPU temperature | KEXIDLE.VXD, kexidle.exe, kexinfo | B I(42-43); needs hardware (QEMU has no EIST) |
 | Hardware report | kexinfo.exe (/reinstall, /ahci, /all) | B I E |
 | Clock sync | kexntp.exe | B I |
-| Install USB maker | KernelExEx-USB-Maker.exe (media/) | B I(25) |
+| Install USB maker | KernelExEx-USB-Maker.exe (media/) | B I(25; builds up to 47 carried an older installer inside, 48 has its own) E (tests/media/run.sh: stick structure, 2026-12-13); a full install from the stick not rerun |
 
 ## Internet and security
 
@@ -62,7 +64,7 @@ touchpad), earlier Dell Vostro 1440, Dell Latitude E6410 notes, MSI 848P Neo2-V.
 | ... webcam: uvc98 (uvcm2.sys) built from our source, shipped from build 47 | build_usbwdm.py --only uvcm2 | B I(47) E (tests/usb/redirtest.py uvc: SIMULATED UVC camera on 98's UHCI stack, a 160x120 frame of bars through Video for Windows) |
 | ... USB MIDI: usbmidi.sys built from our source (C++), shipped from build 47 | build_usbwdm.py --only usbmidi | B I(47) E (redirtest.py midi: SIMULATED MIDI interface on UHCI, note on/off + CC out through winmm and echoed back in) |
 | ... USB audio 1.0: uac1wdm.sys built from our source (C++ PortCls miniport; not in setup, as upstream: opt-in) | build_usbwdm.py --only uac1wdm | B E (bench uaudio-uac1-src: QEMU usb-audio on kexehci plays TADA.WAV) |
-| ... USB audio 2.0: uac2wdm.sys built from our source, in setup from the next build | build_usbwdm.py --only uac2wdm | B E (redirtest.py uac2: SIMULATED UAC2 high-speed card on kexehci, Sound Recorder plays TADA.WAV, the device receives it) |
+| ... USB audio 2.0: uac2wdm.sys built from our source, shipped from build 48 | build_usbwdm.py --only uac2wdm | B I(48) E (redirtest.py uac2: SIMULATED UAC2 high-speed card on kexehci, Sound Recorder plays TADA.WAV, the device receives it; 2026-12-01, Korean image) |
 | ... libusb-win32 driver (LIBUSB0.SYS, LGPL) built from our source, shipped from build 47; DLL/TESTLIBU are upstream's | build_usbwdm.py --only libusb0 | B I(47) E (redirtest.py libusb: a device as 16C0:05DC, TESTLIBU reads its strings) |
 | ... USB MTP/PTP (usbmtp.sys; upstream unreleased, not in setup) | build_usbwdm.py --only usbmtp | B E (redirtest.py mtp: SIMULATED camera, a PTP session OpenSession..CloseSession through usbmtp) |
 
@@ -112,7 +114,7 @@ touchpad), earlier Dell Vostro 1440, Dell Latitude E6410 notes, MSI 848P Neo2-V.
 | Component | Files | State |
 |---|---|---|
 | Mouse integration (vmmouse) | kexvmm.exe, KEXVMM.VXD | B I |
-| Guest agent: clipboard, files, programs, Send To, window text, end programs | kexguest.exe, tools/kexguest_host.py | B I(43; W/Q requests: 44) E (tests/vm/guesttest.py, apptest.py) |
+| Guest agent: clipboard, files, programs, Send To, window text, end programs | kexguest.exe, tools/kexguest_host.py | B I(43; W/Q requests: 44; port re-checked while idle: 48) E (tests/vm/guesttest.py on the English image, 2026-12-13) |
 
 ## Laptop and power
 
@@ -137,6 +139,10 @@ SDL runtimes; command-line tools (curl...); virtual CD; software MIDI; screen
 capture; UEFI GOP framebuffer; developer SDK; update service.
 
 ## Test tools
+
+tests/vm/mkbase.py (unattended English 98 SE base image), toolchain/setup_env.sh (the whole
+build machine), tests/vm/box86.py (86Box with automation; boots, but the QEMU-made image
+stops with a protection error there: in progress),
 
 tests/bench/drvtest.py (driver cases), tests/vm/guestvm.py + guesttest.py (agent-driven
 VM), tests/vm/kexbase.py + apptest.py (applications on installed KernelExEx), tools/appcheck.py

@@ -2,8 +2,9 @@
 """ismenu.py [SCREEN.ppm]: exit 0 if a QEMU screendump shows Windows 98's start-up
 menu ("Microsoft Windows 98 Startup Menu", shown after a VM was killed), else 1.
 
-The menu is a text-mode screen (720x400) with a dozen lines of text; the other
-text-mode screens of a start ("Starting Windows 98...", BIOS lines) have one or two.
+The menu is a text-mode screen (720x400) with several lines of text and the selected
+choice shown as a bright bar (inverse video, at least 150 pixels wide); other text
+screens of a start (BIOS lines, AUTOEXEC.BAT echo, "Starting Windows 98...") have no bar.
 Base images are made with BootWarn=0 / BootMenu=0 in MSDOS.SYS (tests/vm/mkbase.py),
 so this is a fallback. Default file: /tmp/bt.ppm (where older tests write it).
 """
@@ -22,13 +23,20 @@ def main():
         return 1
     w, h = im.size
     px = im.load()
-    rows = 0
+    rows = bar = 0
     for cy in range(25):               # text rows of 16 pixels
-        y0 = cy * 16
-        if any(px[x, y0 + dy] > 100 for dy in range(4, 12) for x in range(0, w, 3)):
+        if any(px[x, cy * 16 + dy] > 100 for dy in range(3, 13) for x in range(0, w, 3)):
             rows += 1
-    # the menu: title, 6-8 numbered choices, "Enter a choice", the key help line
-    return 0 if rows >= 9 else 1
+        # the bar is lit on the cell's top pixel line too, where glyphs leave a gap
+        lit = [px[x, cy * 16 + 1] > 100 for x in range(w)]
+        run = best = 0
+        for v in lit:                  # the longest bright stretch on the row's middle line
+            run = run + 1 if v else 0
+            best = max(best, run)
+        if best >= 150:
+            bar += 1
+    # the menu: title, numbered choices, one highlighted, "Enter a choice"
+    return 0 if rows >= 5 and bar == 1 else 1
 
 
 if __name__ == "__main__":

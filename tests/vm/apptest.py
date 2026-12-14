@@ -66,6 +66,7 @@ FRESH = {  # built file -> installed path
     "/home/claude/build/core/auxiliary/uxtheme.dll": "C:\\WINDOWS\\KernelEx\\uxtheme.dll",
     "/home/claude/build/core/auxiliary/wtsapi32.dll": "C:\\WINDOWS\\KernelEx\\wtsapi32.dll",
     "/home/claude/build/core/KernelEx.dll": "C:\\WINDOWS\\KernelEx\\KernelEx.dll",
+    str(Path(__file__).resolve().parents[2] / "apilibs/CORE.INI"): "C:\\WINDOWS\\KernelEx\\core.ini",
 }
 import os
 if os.environ.get("KEXDBG"):   # debug KernelEx core: its log (unresolved imports...) to /tmp/apptest-debugcon.log
@@ -334,7 +335,23 @@ open(r"C:\PYTK.TXT", "w").write("tk %s\n" % tkinter.TkVersion)
 """
 
 
+def unpack_python(a):
+    """C:\\PY34.ZIP -> C:\\PY34 with 7-Zip in the guest (installed first if needed)"""
+    try:
+        have = "7Z.EXE" in a.ls("C:\\7ZIP").upper()
+    except (FileNotFoundError, OSError):
+        have = False
+    if not have:
+        a.run("C:\\7ZSETUP.EXE /S /D=C:\\7ZIP", timeout_ms=300000)
+    code, out = a.run("C:\\7ZIP\\7z.exe x -y -oC:\\ C:\\PY34.ZIP", capture=True, timeout_ms=1800000)
+    ok = b"Everything is Ok" in out
+    check("Python 3.4 unpacked in the guest (7-Zip)", ok, f"{out[-300:]!r}")
+    return ok
+
+
 def test_python(a):
+    if not unpack_python(a):
+        return
     Path("/tmp/apptest-py.py").write_text(PYSCRIPT)
     a.put("/tmp/apptest-py.py", "C:\\PYTEST.PY")
     try:
@@ -419,11 +436,21 @@ def main():
             (d.parent / "mypal").rename(d)
         files[str(d)] = "C:\\"
     if "python" in which:
-        d = Path("/tmp/apptest-py/PY34")   # copied in as C:\\PY34
+        # Unpacked in the guest by 7-Zip (test_python), not copied in with mtools: mtools
+        # gives names that fit 8.3 (codecs.py, _socket.pyd) no long-name entry, and Windows
+        # 98 ignores the NT case bits it sets instead, so they list as CODECS.PY and
+        # Python's case-sensitive importer misses them (2026-12-13). Files Windows writes
+        # keep their case, as on a user's machine.
+        d = Path("/tmp/apptest-py/PY34")
         if not d.exists():
             d.mkdir(parents=True)
             subprocess.run(["msiextract", "-C", str(d), str(fetch("python"))], check=True, capture_output=True)
-        files[str(d)] = "C:\\"
+        z = Path("/tmp/apptest-py/PY34.ZIP")
+        if not z.exists():
+            subprocess.run(["zip", "-qr0", str(z), "PY34", "-x", "PY34/Lib/test/*", "PY34/Doc/*"],
+                           cwd=d.parent, check=True)
+        files[str(z)] = "C:\\PY34.ZIP"
+        files[str(fetch("7zip"))] = "C:\\7ZSETUP.EXE"
     if "sdl2" in which:
         d = Path("/tmp/apptest-sdl2/SDL2")   # copied in as C:\\SDL2
         d.mkdir(parents=True, exist_ok=True)
@@ -439,8 +466,9 @@ def main():
         files[str(d / "vlc-3.0.24")] = "C:\\"
     cpu = next((x.split("=", 1)[1] for x in sys.argv if x.startswith("--cpu=")), "pentium2")
     extra = ["-debugcon", "file:/tmp/apptest-debugcon.log"] if os.environ.get("KEXDBG") else []
-    with GuestVM("/tmp/apptest", base=BASE, files=files, keep="--keep" in sys.argv, mem=256, cpu=cpu,
-                 extra=extra) as g:
+    env = None
+    with GuestVM(os.environ.get("APPTEST_WORK", "/tmp/apptest"), base=BASE, files=files, keep="--keep" in sys.argv, mem=256, cpu=cpu,
+                 extra=extra, env=env) as g:
         g.agent.codepage = "cp1252"   # the test image is English Windows 98 SE
         t0 = time.time()
         global G

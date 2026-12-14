@@ -113,22 +113,88 @@ static void send_status(BYTE type, BYTE seq, DWORD status)
 	send2(type, seq, &status, 4, NULL, 0);
 }
 
+/* The port's settings, applied at start and again while the line is idle: Windows'
+ * serial enumerator probes COM ports for mice and modems around logon (DTR/RTS toggles,
+ * 1200 baud), and a kexguest started from the Run key at that moment was left deaf
+ * (English 98 SE test image, 2026-12-13: running, never answering until restarted). */
+static char port[16] = "COM1";
+
+static void port_settings(void)
+{
+	DCB dcb;
+	COMMTIMEOUTS to;
+	memset(&dcb, 0, sizeof(dcb));
+	dcb.DCBlength = sizeof(dcb);
+	GetCommState(com, &dcb);
+	dcb.BaudRate = CBR_115200;
+	dcb.ByteSize = 8;
+	dcb.Parity = NOPARITY;
+	dcb.StopBits = ONESTOPBIT;
+	dcb.fBinary = TRUE;
+	dcb.fOutxCtsFlow = dcb.fOutxDsrFlow = FALSE;
+	dcb.fDtrControl = DTR_CONTROL_ENABLE;
+	dcb.fRtsControl = RTS_CONTROL_ENABLE;
+	dcb.fOutX = dcb.fInX = FALSE;
+	SetCommState(com, &dcb);
+	memset(&to, 0, sizeof(to));
+	to.ReadIntervalTimeout = 20;
+	to.ReadTotalTimeoutConstant = 50;
+	to.WriteTotalTimeoutConstant = 5000;
+	SetCommTimeouts(com, &to);
+}
+
+static int port_open(void)
+{
+	com = CreateFileA(port, GENERIC_READ | GENERIC_WRITE, 0, NULL, OPEN_EXISTING, 0, NULL);
+	if (com == INVALID_HANDLE_VALUE)
+		return 0;
+	SetupComm(com, 65536, 65536);
+	port_settings();
+	return 1;
+}
+
+/* a read that failed: clear the error; after many in a row the port is closed and opened
+ * again (under the write lock, so no reply is cut in two) */
+static void port_recover(void)
+{
+	static int fails;
+	DWORD errs;
+	ClearCommError(com, &errs, NULL);
+	Sleep(100);
+	if (++fails < 20)
+		return;
+	fails = 0;
+	EnterCriticalSection(&wlock);
+	CloseHandle(com);
+	while (!port_open())
+		Sleep(1000);
+	LeaveCriticalSection(&wlock);
+}
+
 static int read_all(void *p, DWORD n, DWORD timeout_ms)
 {
 	BYTE *b = (BYTE *) p;
-	DWORD t0 = GetTickCount();
+	DWORD t0 = GetTickCount(), idle0 = GetTickCount();
 	while (n)
 	{
 		DWORD r = 0;
 		if (!ReadFile(com, b, n, &r, NULL))
+		{
+			port_recover();
 			return 0;
+		}
+		if (!r && GetTickCount() - idle0 > 5000)
+		{
+			port_settings();   /* idle for 5 s: make sure the port is still ours */
+			idle0 = GetTickCount();
+		}
 		if (!r)
 		{
 			if (GetTickCount() - t0 > timeout_ms)
 				return 0;
 			continue;
 		}
-		t0 = GetTickCount();
+		t0 = idle0 = GetTickCount();
 		b += r;
 		n -= r;
 	}
@@ -609,13 +675,10 @@ static int has_switch(const char *cmd, const char *sw)
 void entrypoint(void)
 {
 	const char *cmd = GetCommandLineA(), *p;
-	char port[16] = "COM1";
 	HKEY k;
 	DWORD any = 0, sz;
 	WNDCLASSA wc;
 	MSG msg;
-	DCB dcb;
-	COMMTIMEOUTS to;
 	HANDLE mutex;
 	DWORD id;
 	if (has_switch(cmd, "send"))
@@ -675,28 +738,8 @@ void entrypoint(void)
 		any = 1;
 	if (!any && !hypervisor())
 		ExitProcess(0);   /* real hardware: leave the serial ports alone */
-	com = CreateFileA(port, GENERIC_READ | GENERIC_WRITE, 0, NULL, OPEN_EXISTING, 0, NULL);
-	if (com == INVALID_HANDLE_VALUE)
+	if (!port_open())
 		ExitProcess(1);
-	memset(&dcb, 0, sizeof(dcb));
-	dcb.DCBlength = sizeof(dcb);
-	GetCommState(com, &dcb);
-	dcb.BaudRate = CBR_115200;
-	dcb.ByteSize = 8;
-	dcb.Parity = NOPARITY;
-	dcb.StopBits = ONESTOPBIT;
-	dcb.fBinary = TRUE;
-	dcb.fOutxCtsFlow = dcb.fOutxDsrFlow = FALSE;
-	dcb.fDtrControl = DTR_CONTROL_ENABLE;
-	dcb.fRtsControl = RTS_CONTROL_ENABLE;
-	dcb.fOutX = dcb.fInX = FALSE;
-	SetCommState(com, &dcb);
-	SetupComm(com, 65536, 65536);
-	memset(&to, 0, sizeof(to));
-	to.ReadIntervalTimeout = 20;
-	to.ReadTotalTimeoutConstant = 50;
-	to.WriteTotalTimeoutConstant = 5000;
-	SetCommTimeouts(com, &to);
 	crc_init();
 	InitializeCriticalSection(&wlock);
 	memset(&wc, 0, sizeof(wc));

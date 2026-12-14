@@ -86,7 +86,6 @@ AddReg=KexSettle
 [KexSettle]
 HKLM,"Software\Microsoft\Windows\CurrentVersion\Setup","WelcomeTo",,"0"
 HKCU,"Software\Microsoft\Windows\CurrentVersion\Explorer\Tips","Show",1,00,00,00,00
-HKLM,"Software\Microsoft\Windows\CurrentVersion\Run","KexWelcomeOff",,"C:\WINDOWS\WELCOME.EXE /off"
 """
 
 AUTOEXEC = (b"@ECHO OFF\r\n"
@@ -187,12 +186,19 @@ SETTLE_REG = r"""REGEDIT4
 
 [HKEY_LOCAL_MACHINE\Software\Microsoft\Windows\CurrentVersion\Run]
 "KexWelcomeOff"=-
+"Welcome"=-
 
 [HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Explorer\Tips]
 "Show"=hex:00,00,00,00
 
 [HKEY_LOCAL_MACHINE\Software\Microsoft\Windows\CurrentVersion\Setup]
 "SourcePath"="C:\\WIN98"
+
+; Setup installs Client for Microsoft Networks despite "Clients=" and makes it the primary
+; logon: its password box then comes up at every start, before the Run key (kexguest).
+; With "Windows Logon" primary and the blank password given once, no box comes up.
+[HKEY_LOCAL_MACHINE\Network\Logon]
+"PrimaryProvider"="Windows Logon"
 """
 
 
@@ -224,7 +230,7 @@ def settle(disk, work):
     sys.path.insert(0, str(HERE))
     from guestvm import GuestVM
     (work / "settle.reg").write_bytes(SETTLE_REG.replace("\n", "\r\n").encode("latin-1"))
-    with GuestVM(work / "g", base=disk, keep=True) as g:
+    with GuestVM(work / "g", base=disk, keep=True, wizards=True) as g:   # Enter answers the logon box and New Hardware wizards
         g.agent.put(str(work / "settle.reg"), "C:\\SETTLE.REG")
         g.agent.run("C:\\WINDOWS\\REGEDIT.EXE /s C:\\SETTLE.REG", timeout_ms=60000)
         g.agent.rm("C:\\SETTLE.REG")
