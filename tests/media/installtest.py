@@ -11,8 +11,9 @@
      test presses Enter through it;
   4. checks on the disk afterwards: Windows and KernelExEx installed, KEXMEM in CONFIG.SYS.
 
-The product key is the one step a user types at Setup; the test writes it into the
-MSBATCH.INF copied onto the disk (from /home/claude/w98/productkey.txt, never the repo).
+The product key and the user's name are what a user types at Setup; the test writes
+them into the MSBATCH.INF copied onto the disk (the key from
+/home/claude/w98/productkey.txt, never the repo). Other pages get their default (Enter).
 
 usage: installtest.py [MAKER.EXE] [--cpu=pentium2] [--mem=512]
   MAKER.EXE: KernelExEx-USB-Maker.exe (default: the newest /home/claude/pkg/tb*/).
@@ -145,12 +146,14 @@ mt = ["-i", f"{disk}@@{start * 512}"]
 os.environ["MTOOLS_SKIP_CHECK"] = "1"
 inf = subprocess.run(["mtype"] + mt + ["::/KEXINST/MSBATCH.INF"], capture_output=True).stdout
 inf = inf.replace(b"[Setup]\r\n", b"[Setup]\r\nProductKey=\"" + KEY.encode() + b"\"\r\n", 1)
+inf += b"\r\n[NameAndOrg]\r\nName=\"KernelExEx test\"\r\nOrg=\"\"\r\nDisplay=0\r\n"   # the name a user types
 (W / "MSBATCH.INF").write_bytes(inf)
 run("mcopy", "-o", *mt, str(W / "MSBATCH.INF"), "::/KEXINST/MSBATCH.INF")
 
 # 3. from the disk alone: Setup, its restarts, the first logon with KernelExEx's wizard
 q, m = qemu([disk], "disk")
 n, last, prev_sig, same_since, desktops, enters = 0, 0, None, time.time(), 0, 0
+last_img, img_since = b"", time.time()
 try:
     while q.poll() is None and time.time() - t0 < 14000:
         time.sleep(2)
@@ -161,6 +164,14 @@ try:
         now = W / "now.ppm"
         m.cmd(f"screendump {W}/shots/s{n:04d}.ppm")
         m.cmd(f"screendump {now}")
+        # Setup's own pages the stick leaves to the user (location, keyboard, time zone...):
+        # a screen unchanged for two minutes gets Enter, its default button
+        img = now.read_bytes() if now.exists() else b""
+        if img == last_img and time.time() - img_since > 120 and not desktop_shown(now):
+            m.key("ret", 1)
+            img_since = time.time()
+        elif img != last_img:
+            last_img, img_since = img, time.time()
         sig = page_signature(now)
         if sig and sig == prev_sig and time.time() - same_since > 90:   # an OEM first-start page
             m.key("alt-a", 0.5)

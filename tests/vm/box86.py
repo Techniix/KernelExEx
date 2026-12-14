@@ -314,6 +314,7 @@ class Box86:
             try:
                 a = Agent(sock=self.kxg, timeout=20)
                 a.codepage = "cp1252"
+                a.time_scale = 6   # the emulated Pentium II runs well behind real time
                 print("guest:", a.ping(wait=10))
                 self.agent = a
                 return a

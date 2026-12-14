@@ -14,10 +14,11 @@ Next, in order:
 2. Done 2026-12-13: Python tkinter (Tcl 8.6 in WINXP mode), appcheck --mode.
 3. 86Box: works end to end now (settled image /home/claude/vm/settled-86box.img from
    mkbase.py --emu 86box; tests/vm/kexbase86.py installs KernelExEx and uses 7-Zip).
-   Next: more app and driver tests there (Python, Mypal need SSE/more speed: a faster
-   86Box machine with a Pentium III or Athlon), and make it part of every release.
-5. A full install from the USB stick maker (slipstream) in QEMU with build 49
-   (toolchain/repack_usbmaker.py puts a new setup into an existing maker).
+   86Box has no SSE CPU at all (Pentium II/Celeron/C3 are its newest), so SDL2 and Mypal
+   stay QEMU-only; apptest --emu=86box runs 7-Zip and Python there. Next: drivers in
+   86Box (its ES1371/PCnet/Cirrus), and make it part of every release.
+5. Install stick: tests/media/installtest.py does the whole install in QEMU; fixed the
+   hidden KEXPREP screen (start-up logo). Ship the fixed kexmedia.exe in build 51.
 
 # Handoff (after test build 25, 2026-11-23)
 

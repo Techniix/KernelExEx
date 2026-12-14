@@ -585,3 +585,6 @@ Rules and procedures are in `CLAUDE.md`; this file is facts.
   waited for input. mkimage.c writes its own MSDOS.SYS (Logo=0); tests/media/run.sh checks
   it; tests/media/installtest.py runs the whole install from the stick in QEMU
   (2026-12-14). KEXPREP puts the partition at sector 2048.
+- 86Box has no CPU with SSE: its newest families are Pentium II, Celeron (Mendocino) and
+  VIA C3 (Samuel). SDL2 2.32 (SSE), Mypal (SSE2) and other SSE programs are tested in QEMU
+  only; apptest --emu=86box runs the others there (image from tests/vm/kexbase86.py).

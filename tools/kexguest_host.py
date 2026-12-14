@@ -190,7 +190,8 @@ class Agent:
     def run(self, cmd, capture=False, timeout_ms=60000):
         """(exit code, output bytes); exit code 0xFFFFFFFD: still running at the timeout"""
         payload = struct.pack("<II", 1 if capture else 0, timeout_ms) + cmd.encode("latin-1") + b"\0"
-        body = self._request("X", payload, "x", timeout=timeout_ms / 1000 + 30)
+        # time_scale: how much slower the guest's clock runs than ours (86Box: several times)
+        body = self._request("X", payload, "x", timeout=timeout_ms / 1000 * getattr(self, "time_scale", 1) + 30)
         return struct.unpack("<I", body[:4])[0], body[4:]
 
     def clip(self, text, codepage="cp1252"):

@@ -605,8 +605,17 @@ def main():
         env = {"MOZ_FORCE_DISABLE_E10S": "1"}
     if "mypal" in which and os.environ.get("MYPAL_MOZLOG"):
         env = dict(env or {}, MOZ_LOG=os.environ["MYPAL_MOZLOG"], MOZ_LOG_FILE="C:\\MOZLOG.TXT")
-    with GuestVM(os.environ.get("APPTEST_WORK", "/tmp/apptest"), base=BASE, files=files, keep="--keep" in sys.argv, mem=256, cpu=cpu,
-                 extra=extra, env=env) as g:
+    if "--emu=86box" in sys.argv:
+        # 86Box (ASUS P3B-F, Pentium II: no SSE, so not SDL2 or Mypal) on the image from
+        # tests/vm/kexbase86.py; files go in before it starts (its serial line is slow)
+        from box86 import Box86
+        vm = Box86(os.environ.get("APPTEST_WORK", "/tmp/apptest-86box"),
+                   base=os.environ.get("APPTEST_BASE86", "/home/claude/vm/kexex-installed-86box.img"),
+                   files=files, keep="--keep" in sys.argv)
+    else:
+        vm = GuestVM(os.environ.get("APPTEST_WORK", "/tmp/apptest"), base=BASE, files=files, keep="--keep" in sys.argv,
+                     mem=256, cpu=cpu, extra=extra, env=env)
+    with vm as g:
         g.agent.codepage = "cp1252"   # the test image is English Windows 98 SE
         t0 = time.time()
         global G

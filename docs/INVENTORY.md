@@ -158,7 +158,7 @@ capture; UEFI GOP framebuffer; developer SDK; update service.
 tests/vm/mkbase.py (unattended English 98 SE base image), toolchain/setup_env.sh (the whole
 build machine), tests/vm/box86.py (86Box with automation: Windows installed there by
 mkbase.py --emu 86box, kexguest over the serial bridge, files copied in before start),
-tests/vm/kexbase86.py (KernelExEx setup and 7-Zip in 86Box), tests/vm/proberun.py (probes
+tests/vm/kexbase86.py (KernelExEx setup and 7-Zip in 86Box), apptest.py --emu=86box (7-Zip and Python 3.4 pass there, 2026-12-14), tests/media/installtest.py (the whole install from the USB stick in QEMU), tests/vm/proberun.py (probes
 from tests/apps on the KernelExEx image), tests/net/dnsserver.py (fixed-record DNS server),
 
 tests/bench/drvtest.py (driver cases), tests/vm/guestvm.py + guesttest.py (agent-driven
