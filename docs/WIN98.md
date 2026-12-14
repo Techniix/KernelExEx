@@ -312,6 +312,37 @@ Rules and procedures are in `CLAUDE.md`; this file is facts.
   Next: log the Win32 calls xul makes during DllMain (an API-call logger), or gdb on the
   blocked thread's stack. Windows 98 loads DLLs with static TLS dynamically (tested with
   a synthetic one) and relocates 100 MB images (tested): neither is the problem.
+- **Directories cannot be opened on 9x**: CreateFile on a folder fails, but NT programs
+  open folders with FILE_FLAG_BACKUP_SEMANTICS and ask the handle (GetFileInformationByHandle
+  etc.). Python 3's os.stat does this for every path: importlib could not stat Lib\ and
+  Python stopped with "No module named 'encodings'". kexbases now gives directory handles
+  (DirHandles.c). 2026-12-13, apptest python + tests/apps/statprobe.c.
+- **Handle inheritance on 9x is bit 31 of the handle table entry's flags** (PDB+44h, entry
+  = value/4: flags, object): bInheritHandle TRUE gives 801F0003 (event) / C0000023 (file),
+  FALSE 001F0003 / 40000023 (tests/apps/hflags.c, 98 SE). 98 exports Get/SetHandleInformation
+  as stubs failing with 120; kexbases implements them on that bit. Python 3.4 (PEP 446)
+  needs it for every file it opens: without it, `python script.py` exits 2 ("can't open
+  file") while `python -c` works. 2026-12-13.
+- KernelEx's default mode hid VerSetConditionMask and VerifyVersionInfoA/W ("none" in
+  CORE.INI), so SDL2.dll (and anything built on VersionHelpers.h) did not load: "linked to
+  missing export KERNEL32.DLL:VerSetConditionMask". Now the 9x modes have 9x answers
+  (kexbases .5/.6/.7 = 98/ME/95). tools/appcheck.py did not see this (it checks the API
+  tables, not the modes): treat its "0 missing" as "0 missing in some mode". 2026-12-13.
+- Python 3.4.4 (MSI unpacked) runs on 98 SE + KernelExEx (core2duo): sockets, threads,
+  sqlite3, ctypes, subprocess, hashlib, os.urandom (apptest python, 2026-12-13); tkinter's
+  pythonw stops with "illegal operation" (not looked at yet). SDL2 2.32.10: window and
+  software renderer, timers, events, threads, audio subsystem (winmm), joysticks
+  (apptest sdl2).
+- Files put on a test disk with mtools whose names fit 8.3 get no long-name entry; mtools
+  records lowercase in the NT case bits, which Windows 98 ignores: codecs.py lists as
+  CODECS.PY. Case-sensitive programs (Python's importer) miss them. Copy such trees as one
+  archive and unpack in the guest (apptest python uses 7-Zip). Files Windows writes keep
+  their case. 2026-12-13.
+- API logger (--apihook): with KernelEx disabled for kexApiHook.dll (settings.reg Flags 1),
+  no heap use under Kernel32Lock, and returns matched by stub + stack slot (a __stdcall
+  API returns through a slot above the call's; an api-ms-win forwarder's stub and the
+  KERNEL32 stub it calls share a slot), Mypal 68 runs to "Couldn't load XPCOM" with a
+  312 KB log instead of fatal exception 0E (2026-12-13).
 - kexrt KEXRT_TRACE=1 (environment): waits over 5 s in kexrt's locks, condition
   variables and keyed events go to C:\KEXRT.LOG with the stack's code addresses.
 
@@ -322,7 +353,7 @@ Rules and procedures are in `CLAUDE.md`; this file is facts.
   exception 0E in VWIN32 (2026-12-02), as the msvcrt-in-an-API-library case did: the
   logger itself (TLS, heap, file writes inside hooked calls) is the first suspect.
   Not yet a usable Mypal tool; once in two boots with this core the guest stopped at
-  boot with exception 0D in a VxD.
+  boot with exception 0D in a VxD. (Fixed 2026-12-13: see "API logger" above.)
 
 ## Toolchain facts
 

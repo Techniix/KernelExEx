@@ -19,8 +19,10 @@ touchpad), earlier Dell Vostro 1440, Dell Latitude E6410 notes, MSI 848P Neo2-V.
 |---|---|---|
 | KernelEx core 4.5.2 + API extensions, compatibility modes | core/, apilibs/, vxd/ | B I(1) |
 | Vista/7 API additions (+ MSVCRT _s, GetAdaptersAddresses, NetShareEnum, WSASendMsg for VLC 3; SList, processor/NUMA/heap queries, SETUPAPI CM_* for Notepad++/SDL2/Python; no msvcrt import since 2026-12-01) | kexrt.dll | B I (VLC/7-Zip functions: 44) E (apptest: 7-Zip 26.06, VLC 3.0.24, 2026-12-01) |
-| Directory handles: CreateFile(FILE_FLAG_BACKUP_SEMANTICS) on a folder, GetFileInformationByHandle/GetFileType/GetFileTime/GetFileSize/CloseHandle for it (Python's os.stat) | kexbases (DirHandles.c) | B I(48) |
+| Directory handles: CreateFile(FILE_FLAG_BACKUP_SEMANTICS) on a folder, GetFileInformationByHandle/GetFileType/GetFileTime/GetFileSize/CloseHandle for it (Python's os.stat) | kexbases (DirHandles.c) | B I(48) E (apptest python; tests/apps/statprobe.c) |
 | GetVolumeNameForVolumeMountPointA/W (Tcl 8.6) | kexrt.dll | B I(48) |
+| Get/SetHandleInformation (inherit bit in the 9x handle table) | kexbases (HandleInfo.c) | B I(48) E (apptest python: files, sockets, subprocess) |
+| VerifyVersionInfoA/W + VerSetConditionMask in the 9x modes (truthful 98/ME/95 answers) | kexbases, CORE.INI | B I(48) E (apptest sdl2) |
 | Unicode layer (MSLU replacement) | kexuni.dll | B I |
 | dbghelp.dll on 98's imagehlp (StackWalk64, SymFromAddr...) and normaliz.dll (IdnToAscii, Punycode from Wine) | net/dbghelp, net/normaliz | B I(46) E (Notepad++ loads them) |
 | More than 1 GB / up to 2 GB / up to ~3.5 GB RAM | KEXMEM, kexpatch /mem (PATCHMEM method, R. Loew) | B I(26-27) E (QEMU 2048/3072/3560 MB) |
@@ -64,7 +66,7 @@ touchpad), earlier Dell Vostro 1440, Dell Latitude E6410 notes, MSI 848P Neo2-V.
 | ... webcam: uvc98 (uvcm2.sys) built from our source, shipped from build 47 | build_usbwdm.py --only uvcm2 | B I(47) E (tests/usb/redirtest.py uvc: SIMULATED UVC camera on 98's UHCI stack, a 160x120 frame of bars through Video for Windows) |
 | ... USB MIDI: usbmidi.sys built from our source (C++), shipped from build 47 | build_usbwdm.py --only usbmidi | B I(47) E (redirtest.py midi: SIMULATED MIDI interface on UHCI, note on/off + CC out through winmm and echoed back in) |
 | ... USB audio 1.0: uac1wdm.sys built from our source (C++ PortCls miniport; not in setup, as upstream: opt-in) | build_usbwdm.py --only uac1wdm | B E (bench uaudio-uac1-src: QEMU usb-audio on kexehci plays TADA.WAV) |
-| ... USB audio 2.0: uac2wdm.sys built from our source, shipped from build 48 | build_usbwdm.py --only uac2wdm | B I(48) E (redirtest.py uac2: SIMULATED UAC2 high-speed card on kexehci, Sound Recorder plays TADA.WAV, the device receives it; 2026-12-01, Korean image) |
+| ... USB audio 2.0: uac2wdm.sys built from our source, shipped from build 48 | build_usbwdm.py --only uac2wdm | B I(48) E (redirtest.py uac2: SIMULATED UAC2 high-speed card on kexehci, Sound Recorder plays TADA.WAV, the device receives it; 2026-12-01 Korean image, again 2026-12-13 English image with the build-48 binary) |
 | ... libusb-win32 driver (LIBUSB0.SYS, LGPL) built from our source, shipped from build 47; DLL/TESTLIBU are upstream's | build_usbwdm.py --only libusb0 | B I(47) E (redirtest.py libusb: a device as 16C0:05DC, TESTLIBU reads its strings) |
 | ... USB MTP/PTP (usbmtp.sys; upstream unreleased, not in setup) | build_usbwdm.py --only usbmtp | B E (redirtest.py mtp: SIMULATED camera, a PTP session OpenSession..CloseSession through usbmtp) |
 
@@ -130,6 +132,9 @@ touchpad), earlier Dell Vostro 1440, Dell Latitude E6410 notes, MSI 848P Neo2-V.
 | 7-Zip 26.06 (installer, 7z, 7zG, 7zFM) | E (apptest, 2026-12-01; WINXP mode via settings.reg) |
 | Notepad++ 7.9.2 (portable) | E (apptest on core2duo, 2026-12-01; needs SSE) |
 | VLC 3.0.24 (Qt UI, audio decode, H.264 + DirectDraw) | E (apptest on core2duo, 2026-12-01); no audio device in the VM; needs SSE2 |
+| Python 3.4.4 (MSI files, unpacked) | E (apptest python on core2duo, 2026-12-13: os, hashlib, urandom, threading, json, zlib, sqlite3, ctypes, socket, subprocess); tkinter crashes |
+| SDL2 2.32.10 (official SDL2.dll + tests/apps/sdl2test.c) | E (apptest sdl2, 2026-12-13: video/renderer, timers, events, threads, audio subsystem, joysticks) |
+| Mypal 68.14 | not yet: "Couldn't load XPCOM" (2026-12-13; earlier it blocked in xul.dll) |
 
 ## Planned, not started
 

@@ -281,7 +281,7 @@ def test_vlc(a):
 
 PYSCRIPT = r"""
 import sys, os
-out = open(r"C:\\PYTEST.TXT", "w")
+out = open(r"C:\PYTEST.TXT", "w")
 def check(name, f):
     try:
         r = f()

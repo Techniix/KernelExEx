@@ -1,3 +1,26 @@
+# Handoff (after test build 48, 2026-12-13)
+
+Machine: a fresh session runs `sh toolchain/setup_env.sh`, puts the English 98 SE CD at
+/home/claude/w98/win98se.iso (key in productkey.txt beside it), then tests/vm/mkbase.py
+and tests/vm/kexbase.py. The rig is English 98 SE since 2026-12-13 (docs/WIN98.md).
+
+Waiting for: E6510 results for builds 44-48 (Wi-Fi switch, KEXRES /L report, programs,
+USB webcam/MIDI/floppy/UAC2 audio).
+
+Next, in order:
+1. Mypal 68: now ends at "Couldn't load XPCOM" (no longer blocks). Loading xul.dll alone
+   (dllload) faults in EnterCriticalSection on a garbage pointer (00C90F9E) called from
+   code at 10025A81 (a DLL at 0x10000000: find which). The API logger now works
+   (KEXAPIHOOK=1 apptest mypal, 312 KB log): read it for the last calls before XPCOM fails.
+2. Python 3.4 tkinter: pythonw.exe "illegal operation" (Tcl/Tk 8.6 init); get the crash
+   details (agent windows() with Details) and the API log.
+3. 86Box (tests/vm/box86.py): the QEMU image on the P3B-F gives "Windows protection
+   error" before BOOTLOG; make mkbase.py install inside 86Box instead, then run the app
+   and driver tests there (README decision 1).
+4. tools/appcheck.py: also check the per-mode "none" entries of CORE.INI (it missed
+   SDL2's VerSetConditionMask).
+5. A full install from the USB stick maker (slipstream) in QEMU with build 48.
+
 # Handoff (after test build 25, 2026-11-23)
 
 Waiting for: Dell Vostro 1440 results with build 25 (install stick from

@@ -1897,6 +1897,11 @@
      "provider": "kexrt"
     },
     {
+     "name": "GetHandleInformation",
+     "kind": "replaced",
+     "provider": "kexbases"
+    },
+    {
      "name": "GetLocaleInfoW",
      "kind": "replaced",
      "provider": "kexbases"
@@ -2634,6 +2639,11 @@
     {
      "name": "SetFilePointerEx",
      "kind": "new",
+     "provider": "kexbases"
+    },
+    {
+     "name": "SetHandleInformation",
+     "kind": "replaced",
      "provider": "kexbases"
     },
     {

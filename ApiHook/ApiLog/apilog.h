@@ -26,23 +26,28 @@
 #include <windows.h>
 
 /* Per-thread stack of the return addresses the log stubs take over. KernelExEx: each
- * entry also records its stack slot (the caller's ESP at the call), so entries of calls
- * that never came back through the stub (an exception unwound past it, longjmp) are
- * dropped as soon as a call at the same or an outer stack level comes along, instead of
- * piling up until the fixed array overflows into other memory (it had no bounds check
- * in release builds). Allocated with VirtualAlloc, not on the process heap: it is made
- * inside arbitrary API calls. */
+ * entry also records its stack slot (where the caller's return address was) and its
+ * stub, so entries of calls that never came back through the stub (an exception unwound
+ * past it, longjmp) are dropped instead of piling up until the fixed array overflows
+ * into other memory (it had no bounds check in release builds):
+ *  - a new call drops entries at a deeper slot (those calls are over; chained stubs
+ *    share a slot, so entries at the same slot stay);
+ *  - a return takes the newest entry of the same stub whose slot is at most 1 KB below
+ *    the return's slot (a __stdcall API pops its arguments, so the stub returns through
+ *    a slot above the one the call came in on), dropping the entries above it.
+ * Allocated with VirtualAlloc, not on the process heap: it is made inside arbitrary API
+ * calls. */
 class ThreadAddrStack
 {
 public:
-	static void __stdcall push_ret_addr(DWORD* slot, DWORD addr);
-	static DWORD __stdcall pop_ret_addr(DWORD* slot);
+	static void __stdcall push_ret_addr(DWORD* slot, DWORD addr, const void* stub);
+	static DWORD __stdcall pop_ret_addr(DWORD* slot, const void* stub);
 	static DWORD __stdcall get_level();
 
 private:
 	static ThreadAddrStack* get(bool create);
 	int pos;
-	struct { DWORD* slot; DWORD addr; } stack[1023];
+	struct { DWORD* slot; DWORD addr; const void* stub; } stack[1023];
 };
 
 #pragma pack(push,1)

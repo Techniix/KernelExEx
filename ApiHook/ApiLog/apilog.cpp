@@ -71,31 +71,40 @@ ThreadAddrStack* ThreadAddrStack::get(bool create)
 	return tas;
 }
 
-void __stdcall ThreadAddrStack::push_ret_addr(DWORD* slot, DWORD addr)
+void __stdcall ThreadAddrStack::push_ret_addr(DWORD* slot, DWORD addr, const void* stub)
 {
 	ThreadAddrStack* tas = get(true);
 	if (!tas)
 		ExitProcess(0xE0A11000);	/* cannot keep the caller's return address */
-	/* the stack grows down: an entry at the same or a deeper slot belongs to a call
-	 * that has already been left without coming back through its stub */
-	while (tas->pos > 0 && tas->stack[tas->pos - 1].slot <= slot)
+	/* the stack grows down: an entry at a deeper slot belongs to a call that has
+	 * already been left without coming back through its stub. An entry at the same
+	 * slot stays: stubs chain there (an api-ms-win forwarder's stub calling the hooked
+	 * KERNEL32 function takes over the slot the first stub's call used). */
+	while (tas->pos > 0 && tas->stack[tas->pos - 1].slot < slot)
 		tas->pos--;
 	if (tas->pos >= (int) countof(tas->stack))
 		ExitProcess(0xE0A11001);	/* 1023 nested hooked calls: give up cleanly */
 	tas->stack[tas->pos].slot = slot;
 	tas->stack[tas->pos].addr = addr;
+	tas->stack[tas->pos].stub = stub;
 	tas->pos++;
 }
 
-DWORD __stdcall ThreadAddrStack::pop_ret_addr(DWORD* slot)
+DWORD __stdcall ThreadAddrStack::pop_ret_addr(DWORD* slot, const void* stub)
 {
 	ThreadAddrStack* tas = get(false);
 	if (tas)
 	{
-		while (tas->pos > 0 && tas->stack[tas->pos - 1].slot < slot)
-			tas->pos--;		/* deeper calls left by an unwind */
-		if (tas->pos > 0 && tas->stack[tas->pos - 1].slot == slot)
-			return tas->stack[--tas->pos].addr;
+		int i;
+		for (i = tas->pos - 1; i >= 0; i--)
+		{
+			DWORD* s = tas->stack[i].slot;
+			if (tas->stack[i].stub == stub && s <= slot && (char*) slot - (char*) s <= 1024)
+			{
+				tas->pos = i;	/* entries above: calls left by an unwind */
+				return tas->stack[i].addr;
+			}
+		}
 	}
 	ExitProcess(0xE0A11002);	/* the return address is lost: stop here, not at a random EIP */
 	return 0;
@@ -168,7 +177,7 @@ void __stdcall log_stub::pre_log(log_data* lgd)
 	caller_addr = *slot;
 	last_err = GetLastError();
 	
-	ThreadAddrStack::push_ret_addr(slot, caller_addr);
+	ThreadAddrStack::push_ret_addr(slot, caller_addr, lgd);
 	
 	if (apilog_enabled)
 	{
@@ -207,12 +216,14 @@ void __stdcall log_stub::pre_log(log_data* lgd)
 void __stdcall log_stub::post_log(log_data* lgd, DWORD retval)
 {
 	DWORD last_err;
-	DWORD* slot = (DWORD*) _AddressOfReturnAddress() + 11;	/* the same slot as in pre_log */
+	/* where the stub returns through: the call's slot, plus the arguments a __stdcall
+	 * API popped */
+	DWORD* slot = (DWORD*) _AddressOfReturnAddress() + 11;
 	DWORD& caller_addr = *slot;
 	
 	last_err = GetLastError();
 	
-	caller_addr = ThreadAddrStack::pop_ret_addr(slot);
+	caller_addr = ThreadAddrStack::pop_ret_addr(slot, lgd);
 
 	if (apilog_enabled)
 	{
