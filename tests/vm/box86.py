@@ -104,8 +104,25 @@ class SerialBridge(threading.Thread):
                         d = c.recv(16384)
                         if not d:
                             break
-                        for i in range(0, len(d), 4096):
-                            self.ctl("serial write 1 " + d[i:i + 4096].hex())
+                        # 1 KB per write: 86Box takes request lines up to 4096 characters
+                        # (REQ_MAX), and the data goes as hex
+                        for i in range(0, len(d), 1024):
+                            # 86Box queues 64 KB for the guest, which takes it at its UART's
+                            # speed: when full, pass on what the guest sent and try again
+                            while True:
+                                try:
+                                    self.ctl("serial write 1 " + d[i:i + 1024].hex())
+                                    break
+                                except RuntimeError as e:
+                                    if "queue full" not in str(e):
+                                        raise
+                                    r = self.ctl(f"serial read 1 {self.pos} 65536")
+                                    if r.get("data"):
+                                        c.setblocking(True)
+                                        c.sendall(bytes.fromhex(r["data"]))
+                                        c.setblocking(False)
+                                    self.pos = r.get("next", self.pos)
+                                    time.sleep(0.05)
                         busy = True
                     except BlockingIOError:
                         pass
@@ -118,7 +135,7 @@ class SerialBridge(threading.Thread):
                     self.pos = r.get("next", self.pos)
                     if not busy:
                         time.sleep(0.02)
-            except OSError:
+            except (OSError, ValueError):   # 86Box went away (quit): its socket closed
                 pass
             finally:
                 c.close()
@@ -194,9 +211,17 @@ def release_gdbstub(work):
             return None
         time.sleep(0.5)
     if port:
+        # a bare connect and close does not always start it; gdb's detach packet does
         s = socket.create_connection(("127.0.0.1", port), timeout=5)
-        time.sleep(1)
-        s.close()
+        try:
+            s.sendall(b"+$D#44")
+            time.sleep(1)
+            try:
+                s.recv(64)   # "+$OK#9a"
+            except OSError:
+                pass
+        finally:
+            s.close()
     return port
 
 
@@ -220,7 +245,8 @@ def press(ctl, name):
 
 
 class Box86:
-    def __init__(self, work, base="/home/claude/vm/settled-cirrus-pcnet.img", run=None, keep=False, extra=None):
+    def __init__(self, work, base="/home/claude/vm/settled-cirrus-pcnet.img", run=None, keep=False, extra=None,
+                 files=None):
         self.work = Path(work)
         self.work.mkdir(parents=True, exist_ok=True)
         self.disk = self.work / "disk.img"
@@ -228,7 +254,14 @@ class Box86:
         subprocess.run(["cp", "--sparse=always", str(base), str(self.disk)], check=True)
         img = f"{self.disk}@@{OFF}"
         subprocess.run(["mcopy", "-o", "-i", img, str(KEXGUEST), "::/WINDOWS/KEXGUEST.EXE"], check=True)
-        keys = {"KexGuest": "C:\\WINDOWS\\KEXGUEST.EXE"}
+        # files into the image before it starts: the serial line carries about 3 KB/s here
+        for local, guest in (files or {}).items():
+            dest = "::/" + guest.replace("C:\\", "").replace("\\", "/")
+            subprocess.run(["mcopy", "-o"] + (["-s"] if Path(local).is_dir() else []) + ["-i", img, str(local), dest],
+                           check=True)
+        # /any: kexguest leaves serial ports alone when the CPU reports no hypervisor (real
+        # hardware), and 86Box's Pentium II reports none
+        keys = {"KexGuest": "C:\\WINDOWS\\KEXGUEST.EXE /any"}
         keys.update(run or {})
         reg = "REGEDIT4\r\n\r\n[HKEY_LOCAL_MACHINE\\Software\\Microsoft\\Windows\\CurrentVersion\\Run]\r\n" + \
             "".join(f'"{k}"="{v.replace(chr(92), chr(92) * 2)}"\r\n' for k, v in keys.items())
@@ -303,6 +336,17 @@ class Box86:
                 last_key = time.time()
             time.sleep(5)
         raise TimeoutError("kexguest did not answer in 86Box")
+
+    def restart(self):
+        """restart Windows through the agent and wait for it to answer again"""
+        self.agent.restart()
+        time.sleep(20)
+        try:
+            self.agent.close()   # the bridge serves one connection at a time
+        except OSError:
+            pass
+        self.agent = None
+        return self.wait_agent()
 
     def close(self):
         self.bridge.stop = True

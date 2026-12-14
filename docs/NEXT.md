@@ -12,11 +12,10 @@ Next, in order:
    apptest NOFRESH, 35/35). Next: video/audio in Mypal, real sites on the E6510.
    Pipes: all NamedPipes.c gaps closed except remote (other-machine) clients.
 2. Done 2026-12-13: Python tkinter (Tcl 8.6 in WINXP mode), appcheck --mode.
-3. 86Box (tests/vm/box86.py): Windows 98 SE installs on the P3B-F
-   (/home/claude/vm/mkbase86/disk.img; mkbase.py --emu 86box). The settle step boots it
-   to the desktop, but kexguest has not answered over the serial automation bridge yet
-   (open: is it started from the Run key there, does COM1 reach the bridge). Fixed on the
-   way: CMOS image, floppy drive, GDB-stub release, abandoned agent connections.
+3. 86Box: works end to end now (settled image /home/claude/vm/settled-86box.img from
+   mkbase.py --emu 86box; tests/vm/kexbase86.py installs KernelExEx and uses 7-Zip).
+   Next: more app and driver tests there (Python, Mypal need SSE/more speed: a faster
+   86Box machine with a Pentium III or Athlon), and make it part of every release.
 5. A full install from the USB stick maker (slipstream) in QEMU with build 49
    (toolchain/repack_usbmaker.py puts a new setup into an existing maker).
 

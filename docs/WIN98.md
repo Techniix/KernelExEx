@@ -432,6 +432,16 @@ Rules and procedures are in `CLAUDE.md`; this file is facts.
   stub can miss its release (start_machine repeats it until a frame is drawn); SerialBridge
   serves one connection at a time, so a failed agent must be closed. Windows starts in
   under a minute with --fast-forward, then runs slowly.
+- 86Box test rig, continued (2026-12-14): kexguest quits when the CPU reports no
+  hypervisor (it leaves real serial ports alone), and 86Box's Pentium II reports none:
+  Box86 starts it with /any. 86Box's automation takes request lines up to 4096 characters
+  (REQ_MAX), so serial writes go in 1 KB pieces, and it queues 64 KB for the guest
+  ("input queue full": wait and retry). The serial line carries about 3 KB/s there; big
+  files go into the image with mtools before it starts (Box86 files=). The GDB stub is
+  released reliably with gdb's detach packet ($D#44), not by a bare connect.
+- First KernelExEx run in 86Box (tests/vm/kexbase86.py, ASUS P3B-F, Pentium II 300,
+  English 98 SE): setup /S installs, Windows restarts with KernelEx, 7-Zip installs and
+  makes and tests an archive. Setup's welcome (verify.exe) shows after the restart there.
 - kexrt KEXRT_TRACE=1 (environment): waits over 5 s in kexrt's locks, condition
   variables and keyed events go to C:\KEXRT.LOG with the stack's code addresses.
 
