@@ -1,16 +1,15 @@
-# Handoff (after test build 49, 2026-12-14)
+# Handoff (after test build 50, 2026-12-14)
 
 Machine: a fresh session runs `sh toolchain/setup_env.sh`, puts the English 98 SE CD at
 /home/claude/w98/win98se.iso (key in productkey.txt beside it), then tests/vm/mkbase.py
 and tests/vm/kexbase.py. The rig is English 98 SE since 2026-12-13 (docs/WIN98.md).
 
 Waiting for: E6510 results for builds 44-49 (Wi-Fi switch, KEXRES /L report, programs,
-USB webcam/MIDI/floppy/UAC2 audio, Mypal with real sites).
+USB webcam/MIDI/floppy/UAC2 audio, Mypal with real sites: build 50).
 
 Next, in order:
-1. Mypal 68 loads http and https pages from the network in QEMU (needs dnsapi.dll,
-   after build 49). Next: a real site through a proxy-free network, video/audio, and
-   ship it in build 50.
+1. Mypal 68 loads http and https pages from the network in QEMU (build 50 as installed:
+   apptest NOFRESH, 35/35). Next: video/audio in Mypal, real sites on the E6510.
    Pipes: all NamedPipes.c gaps closed except remote (other-machine) clients.
 2. Done 2026-12-13: Python tkinter (Tcl 8.6 in WINXP mode), appcheck --mode.
 3. 86Box (tests/vm/box86.py): Windows 98 SE installs on the P3B-F
