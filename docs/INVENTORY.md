@@ -2,7 +2,7 @@
 
 The reference list of everything built so far. **Read it before proposing work; update it
 whenever a component changes state** (CLAUDE.md). Last full check: 2026-12-01 (repository,
-KernelEx.nsi sections, test build READMEs 1-43); updated 2026-12-13 (build 48).
+KernelEx.nsi sections, test build READMEs 1-43); updated 2026-12-13 (build 48), 2026-12-14 (build 51).
 
 States: **B** builds from source here · **I** in setup (test build where it first
 shipped) · **E** passes an emulator test (which) · **H** real-hardware result recorded ·

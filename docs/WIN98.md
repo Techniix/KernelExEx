@@ -598,6 +598,12 @@ Rules and procedures are in `CLAUDE.md`; this file is facts.
   waited for input. mkimage.c writes its own MSDOS.SYS (Logo=0); tests/media/run.sh checks
   it; tests/media/installtest.py runs the whole install from the stick in QEMU
   (2026-12-14). KEXPREP puts the partition at sector 2048.
+- Stick install, full run (2026-12-14): Setup's first-start wizard (user information,
+  licence, product key) ignores MSBATCH Display=0, as on the CD; in batch mode the
+  network identification page has an empty workgroup and will not close (MSBATCH
+  [Network] Workgroup). After a QEMU start hang the start-up menu defaults to Safe mode;
+  ismenu.py misses it (short highlighted bar), installtest reads "Startup Menu" from text
+  memory. SYSTEM.DAT is hidden: mdir needs -a to see it.
 - 86Box has no CPU with SSE: its newest families are Pentium II, Celeron (Mendocino) and
   VIA C3 (Samuel). SDL2 2.32 (SSE), Mypal (SSE2) and other SSE programs are tested in QEMU
   only; apptest --emu=86box runs the others there (image from tests/vm/kexbase86.py).

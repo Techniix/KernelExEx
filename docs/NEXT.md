@@ -1,10 +1,10 @@
-# Handoff (after test build 50, 2026-12-14)
+# Handoff (after test build 51, 2026-12-14)
 
 Machine: a fresh session runs `sh toolchain/setup_env.sh`, puts the English 98 SE CD at
 /home/claude/w98/win98se.iso (key in productkey.txt beside it), then tests/vm/mkbase.py
 and tests/vm/kexbase.py. The rig is English 98 SE since 2026-12-13 (docs/WIN98.md).
 
-Waiting for: E6510 results for builds 44-49 (Wi-Fi switch, KEXRES /L report, programs,
+Waiting for: E6510 results for builds 44-51 (Wi-Fi switch, KEXRES /L report, programs,
 USB webcam/MIDI/floppy/UAC2 audio, Mypal with real sites: build 50).
 
 Next, in order:
@@ -32,8 +32,10 @@ Next, in order:
    86Box has no SSE CPU at all (Pentium II/Celeron/C3 are its newest), so SDL2 and Mypal
    stay QEMU-only; apptest --emu=86box runs 7-Zip and Python there. Next: drivers in
    86Box (its ES1371/PCnet/Cirrus), and make it part of every release.
-5. Install stick: tests/media/installtest.py does the whole install in QEMU; fixed the
-   hidden KEXPREP screen (start-up logo). Ship the fixed kexmedia.exe in build 51.
+5. Install stick: tests/media/installtest.py does the whole install in QEMU, stick to
+   desktop with KernelExEx (2026-12-14, maker with build 50's setup; the final pass
+   resumed the disk phase twice after test-tool fixes: start hang, start-up menu).
+   Shipped in build 51: fixed kexmedia.exe (visible KEXPREP screen), MSBATCH workgroup.
 
 # Handoff (after test build 25, 2026-11-23)
 

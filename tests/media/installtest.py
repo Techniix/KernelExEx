@@ -107,6 +107,15 @@ def same_page(a, b):
     return sum(1 for x, y in zip(a, b) if abs(x - y) > 24) < 30
 
 
+def text_mode(ppm):
+    """a text-mode screen (QEMU's screendump of 80x25 text is 720x400)"""
+    from PIL import Image
+    try:
+        return Image.open(ppm).size == (720, 400)
+    except OSError:
+        return False
+
+
 def hung_at_start(m):
     """the CPU stays in Windows' ISA PnP delay loop (EIP C0053Bxx) with its timer frozen:
     QEMU's first-start hang, as tests/vm/guestvm.py detects it"""
@@ -190,35 +199,40 @@ if RESUME:
 q, m = qemu([disk], "disk")
 n, last, prev_sig, same_since, desktops, enters = 0, 0, None, time.time(), 0, 0
 last_img, img_since = b"", time.time()
+last_any, same_since_any = b"", time.time()
+last_text = True
 try:
     while q.poll() is None and time.time() - t0 < 14000:
         time.sleep(2)
-        if time.time() - last < 30:
+        if time.time() - last < (8 if last_text else 30):   # text screens: the start-up menu counts down 30 s
             continue
         last = time.time()
         n += 1
         now = W / "now.ppm"
         m.cmd(f"screendump {W}/shots/s{n:04d}.ppm")
         m.cmd(f"screendump {now}")
-        if subprocess.run([sys.executable, str(ROOT / "tests/vm/ismenu.py"), str(now)],
-                          capture_output=True).returncode == 0:
+        last_text = text_mode(now)
+        if last_text and "Startup Menu" in "\n".join(screen_text(m)):   # ismenu.py's bar test misses
+            # a short highlighted choice ("3. Safe mode")
             # the start-up menu after a start that did not finish (the hang below): its
             # default is Safe mode; a user takes 1, Normal
             m.key("1", 0.5)
             m.key("ret", 1)
             img_since = time.time()
             continue
-        if time.time() - img_since > 150 and hung_at_start(m):
+        if time.time() - same_since_any > 150 and hung_at_start(m):
             # QEMU's first-start hang (docs/WIN98.md): switch off and on, as a user would
             print("first-start hang: power cycle", flush=True)
             stop(q)
             run(sys.executable, str(ROOT / "tests/vm/fatclean.py"), str(disk), str(start * 512))
             q, m = qemu([disk], "disk")
-            img_since = time.time()
+            img_since = same_since_any = time.time()
             continue
         # Setup's own pages the stick leaves to the user (location, keyboard, time zone...):
         # a screen unchanged for two minutes gets Enter, its default button
         img = now.read_bytes() if now.exists() else b""
+        if not same_screen(img, last_any):   # unlike img_since, not reset by the Enter below
+            last_any, same_since_any = img, time.time()
         if same_screen(img, last_img) and time.time() - img_since > 120 and not desktop_shown(now):
             m.key("ret", 1)
             img_since = time.time()
@@ -248,7 +262,7 @@ finally:
 
 # 4. what is on the disk now
 def exists(p):
-    return subprocess.run(["mdir"] + mt + [p], capture_output=True).returncode == 0
+    return subprocess.run(["mdir", "-a"] + mt + [p], capture_output=True).returncode == 0   # -a: hidden files (SYSTEM.DAT)
 
 
 check("Windows 98 installed (WIN.COM, SYSTEM.DAT)", exists("::/WINDOWS/WIN.COM") and exists("::/WINDOWS/SYSTEM.DAT"))
