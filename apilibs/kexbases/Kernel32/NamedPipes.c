@@ -62,8 +62,12 @@
  *    handle it does not know looks up the object behind it in its own handle table
  *    (PDB+44h); a match is a copy of that pipe end, however it got there.
  *
- * Not yet: ReadFileEx/WriteFileEx completion routines, remote clients (other machines
- * still go to 9x's own client, \\server\pipe\name).
+ *  - ReadFileEx/WriteFileEx: the completion routine is queued (QueueUserAPC) to the
+ *    calling thread when the operation finishes, also at once, and runs at that thread's
+ *    next alertable wait (SleepEx, WaitForSingleObjectEx...), as on NT.
+ *
+ * Not yet: remote clients (other machines still go to 9x's own client,
+ * \\server\pipe\name).
  */
 
 #include <windows.h>
@@ -205,6 +209,8 @@ struct NPOP
 	HANDLE waitev;          /* synchronous operation: its waiter */
 	DWORD tid;
 	DWORD err;
+	LPOVERLAPPED_COMPLETION_ROUTINE cr;   /* ReadFileEx/WriteFileEx */
+	HANDLE thread;          /* where cr runs */
 };
 
 #define NP_MAGIC 0x50704E4B   /* "KNpP" */
@@ -782,6 +788,40 @@ static void signal_done(NPH* ph, LPOVERLAPPED ov, DWORD err, DWORD done, BOOL po
 		iocp_post(ph->port, done, ph->key, ov, err);
 }
 
+typedef struct
+{
+	LPOVERLAPPED_COMPLETION_ROUTINE cr;
+	DWORD err, done;
+	LPOVERLAPPED ov;
+} NPAPC;
+
+static VOID CALLBACK apc_call(ULONG_PTR p)
+{
+	NPAPC a = *(NPAPC*) p;
+	HeapFree(GetProcessHeap(), 0, (void*) p);
+	a.cr(a.err, a.done, a.ov);
+}
+
+/* the completion routine of a ReadFileEx/WriteFileEx, to its thread; the thread handle
+ * is closed */
+static void queue_routine(HANDLE thread, LPOVERLAPPED_COMPLETION_ROUTINE cr, DWORD err, DWORD done,
+	LPOVERLAPPED ov)
+{
+	NPAPC* a = (NPAPC*) HeapAlloc(GetProcessHeap(), 0, sizeof(NPAPC));
+	ov->Internal = to_status(err);
+	ov->InternalHigh = done;
+	if (a)
+	{
+		a->cr = cr;
+		a->err = err;
+		a->done = done;
+		a->ov = ov;
+		if (!QueueUserAPC(apc_call, thread, (ULONG_PTR) a))
+			HeapFree(GetProcessHeap(), 0, a);
+	}
+	CloseHandle(thread);
+}
+
 static void finish(NPCTX* c, NPOP* op, DWORD err)
 {
 	NPOP** pp;
@@ -797,7 +837,10 @@ static void finish(NPCTX* c, NPOP* op, DWORD err)
 		SetEvent(op->waitev);
 		return;
 	}
-	signal_done(op->ph, op->ov, err, op->done, TRUE);
+	if (op->cr)
+		queue_routine(op->thread, op->cr, err, op->done, op->ov);
+	else
+		signal_done(op->ph, op->ov, err, op->done, TRUE);
 	HeapFree(GetProcessHeap(), 0, op);
 }
 
@@ -886,11 +929,20 @@ static void ensure_service(NPCTX* c)
 }
 
 /* start op on ph; the Win32 result of ReadFile/WriteFile/ConnectNamedPipe/FlushFileBuffers */
+static BOOL start_op_cr(NPCTX* c, NPH* ph, int kind, BYTE* buf, DWORD len, LPDWORD done, LPOVERLAPPED ov,
+	LPOVERLAPPED_COMPLETION_ROUTINE cr);
+
 static BOOL start_op(NPCTX* c, NPH* ph, int kind, BYTE* buf, DWORD len, LPDWORD done, LPOVERLAPPED ov)
+{
+	return start_op_cr(c, ph, kind, buf, len, done, ov, NULL);
+}
+
+static BOOL start_op_cr(NPCTX* c, NPH* ph, int kind, BYTE* buf, DWORD len, LPDWORD done, LPOVERLAPPED ov,
+	LPOVERLAPPED_COMPLETION_ROUTINE cr)
 {
 	NPOP local, *op;
 	DWORD r;
-	BOOL async = (ph->flags & FILE_FLAG_OVERLAPPED) && ov && kind != OP_FLUSH;
+	BOOL async = ((ph->flags & FILE_FLAG_OVERLAPPED) && ov && kind != OP_FLUSH) || cr;
 
 	ZeroMemory(&local, sizeof(local));
 	local.kind = kind;
@@ -899,6 +951,10 @@ static BOOL start_op(NPCTX* c, NPH* ph, int kind, BYTE* buf, DWORD len, LPDWORD 
 	local.len = len;
 	local.ov = ov;
 	local.tid = GetCurrentThreadId();
+	local.cr = cr;
+	if (cr && !DuplicateHandle(GetCurrentProcess(), GetCurrentThread(), GetCurrentProcess(), &local.thread, 0,
+			FALSE, DUPLICATE_SAME_ACCESS))
+		return FALSE;
 	if (done)
 		*done = 0;
 
@@ -916,6 +972,18 @@ static BOOL start_op(NPCTX* c, NPH* ph, int kind, BYTE* buf, DWORD len, LPDWORD 
 		LeaveCriticalSection(&c->cs);
 		if (done)
 			*done = local.done;
+		if (cr)   /* ReadFileEx/WriteFileEx: the routine runs later, also now */
+		{
+			if (r && r != ERROR_MORE_DATA)
+			{
+				CloseHandle(local.thread);
+				SetLastError(r);
+				return FALSE;
+			}
+			queue_routine(local.thread, cr, r, local.done, ov);
+			SetLastError(0);
+			return TRUE;
+		}
 		if (async)
 		{
 			if (kind == OP_CONNECT)
@@ -1009,6 +1077,11 @@ static BOOL start_op(NPCTX* c, NPH* ph, int kind, BYTE* buf, DWORD len, LPDWORD 
 	LeaveCriticalSection(&c->cs);
 	SetEvent(c->wake);
 
+	if (cr)
+	{
+		SetLastError(0);
+		return TRUE;   /* queued: the routine runs when it finishes */
+	}
 	if (async)
 	{
 		SetLastError(ERROR_IO_PENDING);
@@ -2060,6 +2133,36 @@ BOOL WINAPI GetOverlappedResult_new(HANDLE h, LPOVERLAPPED ov, LPDWORD done, BOO
 		return FALSE;
 	}
 	return TRUE;
+}
+
+/* MAKE_EXPORT ReadFileEx_new=ReadFileEx */
+BOOL WINAPI ReadFileEx_new(HANDLE h, LPVOID buf, DWORD len, LPOVERLAPPED ov, LPOVERLAPPED_COMPLETION_ROUTINE cr)
+{
+	NPCTX* c;
+	NPH* ph = lookup(&c, h);
+	if (!ph)
+		return ReadFileEx(h, buf, len, ov, cr);
+	if (!ov || !cr)
+	{
+		SetLastError(ERROR_INVALID_PARAMETER);
+		return FALSE;
+	}
+	return start_op_cr(c, ph, OP_READ, (BYTE*) buf, len, NULL, ov, cr);
+}
+
+/* MAKE_EXPORT WriteFileEx_new=WriteFileEx */
+BOOL WINAPI WriteFileEx_new(HANDLE h, LPCVOID buf, DWORD len, LPOVERLAPPED ov, LPOVERLAPPED_COMPLETION_ROUTINE cr)
+{
+	NPCTX* c;
+	NPH* ph = lookup(&c, h);
+	if (!ph)
+		return WriteFileEx(h, buf, len, ov, cr);
+	if (!ov || !cr)
+	{
+		SetLastError(ERROR_INVALID_PARAMETER);
+		return FALSE;
+	}
+	return start_op_cr(c, ph, OP_WRITE, (BYTE*) buf, len, NULL, ov, cr);
 }
 
 /* MAKE_EXPORT CancelIo_new=CancelIo */

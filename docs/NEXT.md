@@ -11,7 +11,7 @@ Next, in order:
 1. Mypal 68 loads http and https pages from the network in QEMU (needs dnsapi.dll,
    after build 49). Next: a real site through a proxy-free network, video/audio, and
    ship it in build 50.
-   Pipe gap (NamedPipes.c header): ReadFileEx/WriteFileEx completion routines.
+   Pipes: all NamedPipes.c gaps closed except remote (other-machine) clients.
 2. Done 2026-12-13: Python tkinter (Tcl 8.6 in WINXP mode), appcheck --mode.
 3. 86Box (tests/vm/box86.py): Windows 98 SE installs on the P3B-F
    (/home/claude/vm/mkbase86/disk.img; mkbase.py --emu 86box). The settle step boots it

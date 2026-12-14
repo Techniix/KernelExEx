@@ -286,6 +286,52 @@ static void inherit_part(void)
 	CloseHandle(c);
 }
 
+static DWORD apc_err[2], apc_bytes[2];
+static int apc_calls[2];
+
+static VOID CALLBACK read_done(DWORD err, DWORD n, LPOVERLAPPED ov)
+{
+	(void) ov;
+	apc_err[0] = err;
+	apc_bytes[0] = n;
+	apc_calls[0]++;
+}
+
+static VOID CALLBACK write_done(DWORD err, DWORD n, LPOVERLAPPED ov)
+{
+	(void) ov;
+	apc_err[1] = err;
+	apc_bytes[1] = n;
+	apc_calls[1]++;
+}
+
+/* ReadFileEx/WriteFileEx: completion routines at the next alertable wait */
+static void routine_part(void)
+{
+	HANDLE s, c;
+	OVERLAPPED ro, wo;
+	char buf[32];
+	BOOL ok;
+	s = CreateNamedPipeA("\\\\.\\pipe\\kexprobe.apc", PIPE_ACCESS_DUPLEX | FILE_FLAG_OVERLAPPED, PIPE_TYPE_BYTE,
+		1, 4096, 4096, 0, NULL);
+	c = CreateFileA("\\\\.\\pipe\\kexprobe.apc", GENERIC_READ | GENERIC_WRITE, 0, NULL, OPEN_EXISTING,
+		FILE_FLAG_OVERLAPPED, NULL);
+	ZeroMemory(&ro, sizeof(ro));
+	ZeroMemory(&wo, sizeof(wo));
+	ok = ReadFileEx(s, buf, sizeof(buf), &ro, read_done);
+	check(ok && apc_calls[0] == 0, "ReadFileEx on a pipe with no data is queued", ok, GetLastError());
+	ok = WriteFileEx(c, "routine", 7, &wo, write_done);
+	check(ok && apc_calls[1] == 0, "WriteFileEx: the routine waits for an alertable wait", ok, GetLastError());
+	SleepEx(3000, TRUE);
+	SleepEx(500, TRUE);
+	check(apc_calls[1] == 1 && apc_err[1] == 0 && apc_bytes[1] == 7, "the write's routine ran (7 bytes)",
+		apc_calls[1], apc_bytes[1]);
+	check(apc_calls[0] == 1 && apc_err[0] == 0 && apc_bytes[0] == 7 && !memcmp(buf, "routine", 7),
+		"the read's routine ran with the data", apc_calls[0], apc_bytes[0]);
+	CloseHandle(c);
+	CloseHandle(s);
+}
+
 static void killme(void)
 {
 	HANDLE p = CreateFileA(NAME_KILL, GENERIC_READ | GENERIC_WRITE, 0, NULL, OPEN_EXISTING, 0, NULL);
@@ -522,6 +568,7 @@ void entrypoint(void)
 	kill_part();
 	dup_part();
 	inherit_part();
+	routine_part();
 	put("%d failed\r\n", fails);
 	CloseHandle(out);
 	ExitProcess(fails);

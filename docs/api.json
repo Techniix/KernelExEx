@@ -2632,6 +2632,11 @@
      "provider": "kexbases"
     },
     {
+     "name": "ReadFileEx",
+     "kind": "replaced",
+     "provider": "kexbases"
+    },
+    {
      "name": "RegisterWaitForSingleObject",
      "kind": "new",
      "provider": "kexbasen"
@@ -2953,6 +2958,11 @@
     },
     {
      "name": "WriteFile",
+     "kind": "replaced",
+     "provider": "kexbases"
+    },
+    {
+     "name": "WriteFileEx",
      "kind": "replaced",
      "provider": "kexbases"
     },

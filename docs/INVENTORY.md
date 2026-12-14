@@ -25,7 +25,7 @@ touchpad), earlier Dell Vostro 1440, Dell Latitude E6410 notes, MSI 848P Neo2-V.
 | API-set names (api-ms-win-*) mapped to our forwarders also when loaded by full path | core (resolver.cpp) | B E (Mypal loads xul.dll) |
 | NTDLL RTL_RESOURCE (Wine's) | kexrt (rtlres.c) | B E (Mypal gets past it) |
 | NTDLL NtQuerySection for 9x file mappings | kexrt (ntsection.c) | B E (mapprobe.c) |
-| Local named pipes (\\.\pipe\name): CreateNamedPipe, Connect/Disconnect, overlapped ReadFile/WriteFile, Peek, Transact, CallNamedPipe, WaitNamedPipe, handle state, client/server pids, CancelIo(Ex), GetOverlappedResult, DuplicateHandle in and across processes, handles inherited by child processes | kexbases (NamedPipes.c) | B E (pipeprobe.c; Mypal content processes) |
+| Local named pipes (\\.\pipe\name): CreateNamedPipe, Connect/Disconnect, overlapped ReadFile/WriteFile, Peek, Transact, CallNamedPipe, WaitNamedPipe, handle state, client/server pids, CancelIo(Ex), GetOverlappedResult, DuplicateHandle in and across processes, handles inherited by child processes, ReadFileEx/WriteFileEx completion routines | kexbases (NamedPipes.c) | B E (pipeprobe.c; Mypal content processes) |
 | dnsapi.dll: DnsQuery_A/W/UTF8 (HOSTS, UDP + TCP retry; A, AAAA, NS, CNAME, PTR, MX, TXT, SRV, SOA, others raw), DnsFree, DnsRecordListFree, DnsQueryConfig (servers), DnsNameCompare, DnsValidateName | net/dnsapi | B E (dnsprobe.c; Mypal's resolver) |
 | GetAdaptersAddresses: GUID-style adapter names | kexrt (misc_api.c) | B E (netprobe.c) |
 | I/O completion ports reporting pipe I/O (status per packet, GetQueuedCompletionStatusEx, SetFileCompletionNotificationModes) | kexbases (CompletionPorts.c) | B E (pipeprobe.c) |
