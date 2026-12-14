@@ -7,6 +7,7 @@ Each build links to the `main` commit it was built from. The newest build is at 
 
 | Build | Zip | Source | What's new |
 |---|---|---|---|
+| 48 | [KernelExEx-1.0.0-testbuild48.zip](KernelExEx-1.0.0-testbuild48.zip) | [187aaaa](https://github.com/Techniix/kernelexex/commit/187aaaaaabd2f7573af4ebcff976b250d2054fcc) | USB Audio 2.0 driver built from source; Python 3.4 and SDL2 programs run (directory handles, handle inheritance, Windows 98 answers for VerifyVersionInfo); the USB stick maker carries this build's setup; tested in the emulator only. |
 | 47 | [KernelExEx-1.0.0-testbuild47.zip](KernelExEx-1.0.0-testbuild47.zip) | [37d735d](https://github.com/Techniix/KernelExEx/commit/37d735de4e476ccf333911fe30de9eba8eed6703) | USB floppy drives (kexumass CBI); webcam, MIDI and libusb drivers built from source |
 | 46 | [KernelExEx-1.0.0-testbuild46.zip](KernelExEx-1.0.0-testbuild46.zip) | [b1b1df6](https://github.com/Techniix/KernelExEx/commit/b1b1df6d2194cfb59b6fcee2d299a50afbf38fb0) | Fix: blue screen when an EXE imports KernelExEx's newer functions (kexrt/kextls no longer use msvcrt); Notepad++ 7.9.2 runs; API-set forwarders for VC++2015+ programs; dbghelp/normaliz; KernelEx forwarded exports |
 | 45 | [KernelExEx-1.0.0-testbuild45.zip](KernelExEx-1.0.0-testbuild45.zip) | [b190303](https://github.com/Techniix/KernelExEx/commit/b190303e1cb21c4ec7f38d376286536f068774a1) | KEXRES: native panel resolution for Intel graphics (video BIOS mode patch, setup option); hardware report shows the VBIOS mode table |
