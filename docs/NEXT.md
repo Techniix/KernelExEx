@@ -15,10 +15,13 @@ Next, in order:
    - kexntp log fix + tests/net/ntptest.py; KEXRAM test (tests/storage/ramtest.py) and
      the RAM disk in kexinfo; KEXFAT 64 KB requests + tests/storage/exfattest.py.
    - 86Box: tests/vm/drv86.py; tests/release.sh runs every check before publishing.
+   Build 52 published 2026-12-15 (tests/release.sh: kexbase, apptest, ntptest, kexbase86,
+   apptest86 PASS; audiotest hung once at a restart, black screen, the rerun passed all 16).
    Open, in order: Mypal's video with mono sound still stalls (no sound reaches the
    device; get cubeb's log: the test kills Mypal before it is written); RTL8139 first
    install "Error code 137" (QEMU and 86Box; second reinstall works); exFAT reads hang
-   intermittently, writes untested; occasional "Windows protection error" at a start
+   intermittently, writes untested; KEXRAM paging crash (ramtest memhog); a restart that
+   stays black (audiotest, once); occasional "Windows protection error" at a start
    (seen 2 of ~25 starts on the patched QEMU, 0 in a 16-start loop).
 0. Sound (2026-12-14): kexhda played a second stream from the first one's freed buffer
    list (QEMU keeps LPIB over a stream reset; the "fresh stream" test used LPIB == 0):
