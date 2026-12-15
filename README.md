@@ -7,6 +7,7 @@ Each build links to the `main` commit it was built from. The newest build is at 
 
 | Build | Zip | Source | What's new |
 |---|---|---|---|
+| 52 | [KernelExEx-1.0.0-testbuild52.zip](KernelExEx-1.0.0-testbuild52.zip) | [3f8f6f7](https://github.com/Techniix/kernelexex/commit/3f8f6f7475b0772afc8cb23740bd767bf6ae75dc) | Sound: mono float no longer crashes KMixer; hardware report tool installed by Recommended; kexntp log fix; exFAT large-read fix (still experimental) |
 | 51 | [KernelExEx-1.0.0-testbuild51.zip](KernelExEx-1.0.0-testbuild51.zip) | [0cd1999](https://github.com/Techniix/KernelExEx/commit/0cd1999ec7cc26e1ab1768725cf58b2515ba4408) | HD Audio: later sounds no longer garbled or stuck; install stick shows its screens and no longer stops at the network page |
 | 50 | [KernelExEx-1.0.0-testbuild50.zip](KernelExEx-1.0.0-testbuild50.zip) | [4a1c83f](https://github.com/Techniix/kernelexex/commit/4a1c83f4eb3a84526846ad6514aa735aa8bddcf4) | Mypal 68 loads web pages over the network, https included (new dnsapi.dll: DnsQuery over Winsock); pipe handles inherited by child processes, ReadFileEx/WriteFileEx on pipes; GUID-style adapter names |
 | 49 | [KernelExEx-1.0.0-testbuild49.zip](KernelExEx-1.0.0-testbuild49.zip) | [2929ad3](https://github.com/Techniix/kernelexex/commit/2929ad3335bbe387e3bbc12a3932b8ba07ccd72c) | Mypal 68 runs with its content processes (local named pipes, completion ports, DuplicateHandle of pipes, empty object names, NtQuerySection); Python's tkinter works; KernelEx core heap enlarged |
