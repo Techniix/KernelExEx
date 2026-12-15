@@ -36,11 +36,11 @@ touchpad), earlier Dell Vostro 1440, Dell Latitude E6410 notes, MSI 848P Neo2-V.
 | Unicode layer (MSLU replacement) | kexuni.dll | B I |
 | dbghelp.dll on 98's imagehlp (StackWalk64, SymFromAddr...) and normaliz.dll (IdnToAscii, Punycode from Wine) | net/dbghelp, net/normaliz | B I(46) E (Notepad++ loads them) |
 | More than 1 GB / up to 2 GB / up to ~3.5 GB RAM | KEXMEM, kexpatch /mem (PATCHMEM method, R. Loew) | B I(26-27) E (QEMU 2048/3072/3560 MB) |
-| Swap file in RAM above the limit (RAM disk Z:) | KEXRAM.VXD | B I(28) |
+| Swap file in RAM above the limit (RAM disk Z:) | KEXRAM.VXD | B I(28) E (tests/storage/ramtest.py, QEMU 3 GB: Z: 2 GB FAT32, swap file there, files read back, 2026-12-15) |
 | CPU idle (HLT) | KEXIDLE.VXD, kexidle.exe | B I(36) E (host CPU 48%->7-10%) |
 | SpeedStep governor + Turbo Boost, CPU temperature | KEXIDLE.VXD, kexidle.exe, kexinfo | B I(42-43); needs hardware (QEMU has no EIST) |
-| Hardware report | kexinfo.exe (/reinstall, /ahci, /all) | B I E |
-| Clock sync | kexntp.exe | B I |
+| Hardware report | kexinfo.exe (/reinstall, /ahci, /all) | B I E (RAM disk line from build 52) |
+| Clock sync | kexntp.exe | B I E (tests/net/ntptest.py: correction, 3-day refusal, two-server rule, dead-battery step; log fixed for 64-bit offsets, build 52) |
 | Install USB maker | KernelExEx-USB-Maker.exe (media/) | B I(25; builds up to 47 carried an older installer inside, 48 has its own) E (tests/media/run.sh: stick structure, 2026-12-13); a full install from the stick not rerun |
 
 ## Internet and security
@@ -60,7 +60,7 @@ touchpad), earlier Dell Vostro 1440, Dell Latitude E6410 notes, MSI 848P Neo2-V.
 | NVMe | kexnvme.mpd | B I(20) E |
 | USB mass storage | kexumass.sys | B I(11) E (bench ehci-storage) |
 | ... USB floppy drives (UFI over CBI/CB) | kexumass.sys | B I(47) E (redirtest.py floppy: SIMULATED CBI drive gets a letter, a 200 KiB file reads back, CRC-32 right); in setup from build 47 |
-| exFAT (read-only, experimental) | KEXFAT.VXD, fs/exfat | B I(18-19) |
+| exFAT (experimental; writing on main, untested) | KEXFAT.VXD, fs/exfat | B I(18-19) E partly (tests/storage/exfattest.py: letter, long names, small files read; larger reads hang intermittently, 2026-12-15) |
 | SD card readers (SDHCI, Ricoh quirks) | kexsdhc.mpd | B I(32) E (tests/storage/sdtest.py) |
 
 ## USB
@@ -86,7 +86,7 @@ touchpad), earlier Dell Vostro 1440, Dell Latitude E6410 notes, MSI 848P Neo2-V.
 |---|---|---|
 | BSD driver layer | kexbsd.sys (KEDCL) | B I |
 | Intel PRO/1000 incl. 82577LM | kexem.sys (OpenBSD em) | B I(2) E (DHCP+ping) |
-| Realtek RTL8139/810x | kexrl.sys | B I(6) E |
+| Realtek RTL8139/810x | kexrl.sys | B I(6) E (QEMU rtl8139: rl0 attaches, ping; the first install with the card present at setup fails with "Error code 137", a second reinstall works: open, also in 86Box, tests/vm/drv86.py rl) |
 | USB RNDIS / tethering | kexrndis.sys (OpenBSD urndis) | B I(3) E |
 | USB CDC Ethernet | kexcdce.sys | B I(4) E |
 | virtio-net | kexvio.sys | B I E |
@@ -101,6 +101,7 @@ touchpad), earlier Dell Vostro 1440, Dell Latitude E6410 notes, MSI 848P Neo2-V.
 |---|---|---|
 | AC'97 | kexac97.sys | B I(7) E |
 | HD Audio (PCH quirks, codec GPIOs) | kexhda.sys | B I(29, 35) E (playback: tests/bench/audiotest.py, a 440 Hz tone after setup and after 2 restarts, QEMU intel-hda, 2026-12-14; stream-restart fix for build 51) |
+| waveOut formats KMixer cannot take (mono float, maskless mono) | kexbasen winmm/wavefix.c | B E (audiotest: mono float tone plays, before: KMIXER fault; build 52) |
 | USB audio: Windows' usbaudio / usb-wdm-free uac1/uac2 on kexehci | | E (uac1 plays) |
 
 ## Display and 3D
@@ -144,7 +145,7 @@ touchpad), earlier Dell Vostro 1440, Dell Latitude E6410 notes, MSI 848P Neo2-V.
 | VLC 3.0.24 (Qt UI, audio decode, H.264 + DirectDraw) | E (apptest on core2duo, 2026-12-01); no audio device in the VM; needs SSE2 |
 | Python 3.4.4 (MSI files, unpacked) | E (apptest python on core2duo, 2026-12-13: os, hashlib, urandom, threading, json, zlib, sqlite3, ctypes, socket, subprocess, tkinter window) |
 | SDL2 2.32.10 (official SDL2.dll + tests/apps/sdl2test.c) | E (apptest sdl2, 2026-12-13: video/renderer, timers, events, threads, audio subsystem, joysticks) |
-| Mypal 68.14 | E, in setup (build 50): content processes, local page, http and https pages from the network, WebM video (QEMU, 2026-12-14); sound output not checked |
+| Mypal 68.14 | E, in setup (build 50): content processes, local page, http and https pages from the network, WebM video (QEMU, 2026-12-14); with sound (APPTEST_SOUND): a video with mono sound stalls at its first frame, no sound out: open (2026-12-15) |
 
 ## Planned, not started
 

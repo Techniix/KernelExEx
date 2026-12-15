@@ -1,13 +1,25 @@
-# Handoff (after test build 51, 2026-12-14)
+# Handoff (after test build 52, 2026-12-15)
 
 Machine: a fresh session runs `sh toolchain/setup_env.sh`, puts the English 98 SE CD at
 /home/claude/w98/win98se.iso (key in productkey.txt beside it), then tests/vm/mkbase.py
 and tests/vm/kexbase.py. The rig is English 98 SE since 2026-12-13 (docs/WIN98.md).
 
-Waiting for: E6510 results for builds 44-51 (Wi-Fi switch, KEXRES /L report, programs,
+Waiting for: E6510 results for builds 44-52 (Wi-Fi switch, KEXRES /L report, programs,
 USB webcam/MIDI/floppy/UAC2 audio, Mypal with real sites: build 50).
 
 Next, in order:
+-1. Build 52 work (2026-12-15), see docs/WIN98.md for each:
+   - Test rig: QEMU 8.2.2 + tests/vm/qemu-apic-reset.patch ends the start hang
+     (setup_env.sh step qemu, tests/vm/rig.py); GuestVM writes hang reports.
+   - winmm: mono float / maskless mono through KMixer (kexbasen wavefix.c).
+   - kexntp log fix + tests/net/ntptest.py; KEXRAM test (tests/storage/ramtest.py) and
+     the RAM disk in kexinfo; KEXFAT 64 KB requests + tests/storage/exfattest.py.
+   - 86Box: tests/vm/drv86.py; tests/release.sh runs every check before publishing.
+   Open, in order: Mypal's video with mono sound still stalls (no sound reaches the
+   device; get cubeb's log: the test kills Mypal before it is written); RTL8139 first
+   install "Error code 137" (QEMU and 86Box; second reinstall works); exFAT reads hang
+   intermittently, writes untested; occasional "Windows protection error" at a start
+   (seen 2 of ~25 starts on the patched QEMU, 0 in a 16-start loop).
 0. Sound (2026-12-14): kexhda played a second stream from the first one's freed buffer
    list (QEMU keeps LPIB over a stream reset; the "fresh stream" test used LPIB == 0):
    loud but garbled, waveOut never finished. Fixed (per-stream flag); tests/bench/
