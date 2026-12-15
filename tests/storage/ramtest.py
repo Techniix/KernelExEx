@@ -45,11 +45,16 @@ with GuestVM(str(W / "big"), base=str(W / "setup" / "disk.img"), mem=MEM, keep="
     a = g.agent
     a.codepage = "cp1252"
     data = b"KEXRAM test 42\r\n" * 4096
-    try:
-        a.put(data, "Z:\\KEXRAMT.TXT")
-        back = a.get("Z:\\KEXRAMT.TXT")
-    except Exception as e:
-        back = repr(e).encode()
+    # KEXRAM gives Z: its letter at "appy time", once the shell runs: kexguest can answer
+    # before that, so give it a minute
+    for _ in range(12):
+        try:
+            a.put(data, "Z:\\KEXRAMT.TXT")
+            back = a.get("Z:\\KEXRAMT.TXT")
+            break
+        except Exception as e:
+            back = repr(e).encode()
+            time.sleep(5)
     check(f"Z: is there with {MEM} MB (the RAM above the limit): a file written there reads back", back == data,
           back[:200])
     a.run("C:\\WINDOWS\\KERNELEX\\KEXINFO.EXE /q", timeout_ms=300000)

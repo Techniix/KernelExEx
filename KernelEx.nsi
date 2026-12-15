@@ -1228,6 +1228,10 @@ Section /o "Laptop battery (ACPI)" SECKEXACPI
 SectionEnd
 
 Section "Hardware report tool" SECKEXINFO
+  ;in "Recommended" too: a section in no install type is unticked by SetCurInstType 0
+  ;in .onInit, so setup /S and the wizard's default never installed it (ramtest,
+  ;2026-12-15). Read-only, so ticked by default as intended.
+  SectionIn 1 2
   ;kexinfo.exe: writes C:\KEXINFO.TXT (devices, IDs, resources, firmware, driver
   ;logs) for bug reports. KEXDIAG.VXD (loaded only while kexinfo runs) reads
   ;graphics registers and PCI configuration for it, read only; KEXVBE.COM lists
@@ -1283,7 +1287,11 @@ Section /o "Touchpad and TrackPoint (PS/2)" SECKEXTOUCH
   kextouch_end:
 SectionEnd
 
-Section "CPU idle (cooler, quieter, longer on battery)" SECKEXIDLE
+Section /o "CPU idle (cooler, quieter, longer on battery)" SECKEXIDLE
+  ;in no install type before, so never ticked in practice (SetCurInstType 0 in .onInit
+  ;unticks it): "Full" only, as it has really behaved; ticking it by default is a
+  ;decision for its own tests (2026-12-15)
+  SectionIn 2
   ;KEXIDLE.VXD + kexidle.exe: an idle-priority thread halts the CPU (HLT) through the
   ;VxD whenever nothing else runs; Windows 98 without ACPI power management spins
   ;instead (drivers/power/kexidle.c)
@@ -1295,7 +1303,11 @@ Section "CPU idle (cooler, quieter, longer on battery)" SECKEXIDLE
   WriteRegStr HKLM "Software\KernelEx\Components" "KexIdle" "1"
 SectionEnd
 
-Section "Virtual machine integration (clipboard, files)" SECKEXGUEST
+Section /o "Virtual machine integration (clipboard, files)" SECKEXGUEST
+  ;in no install type before, so never ticked in practice (SetCurInstType 0 in .onInit
+  ;unticks it): "Full" only, as it has really behaved; ticking it by default is a
+  ;decision for its own tests (2026-12-15)
+  SectionIn 2
   ;kexguest.exe: in a virtual machine (CPUID's hypervisor bit; on real hardware it exits
   ;at once) a guest agent on COM1: clipboard both ways, files, programs, with
   ;kexguest_host.py on the host (kexguest/kexguest.c)

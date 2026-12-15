@@ -36,7 +36,7 @@ touchpad), earlier Dell Vostro 1440, Dell Latitude E6410 notes, MSI 848P Neo2-V.
 | Unicode layer (MSLU replacement) | kexuni.dll | B I |
 | dbghelp.dll on 98's imagehlp (StackWalk64, SymFromAddr...) and normaliz.dll (IdnToAscii, Punycode from Wine) | net/dbghelp, net/normaliz | B I(46) E (Notepad++ loads them) |
 | More than 1 GB / up to 2 GB / up to ~3.5 GB RAM | KEXMEM, kexpatch /mem (PATCHMEM method, R. Loew) | B I(26-27) E (QEMU 2048/3072/3560 MB) |
-| Swap file in RAM above the limit (RAM disk Z:) | KEXRAM.VXD | B I(28) E (tests/storage/ramtest.py, QEMU 3 GB: Z: 2 GB FAT32, swap file there, files read back, 2026-12-15) |
+| Swap file in RAM above the limit (RAM disk Z:) | KEXRAM.VXD | B I(28) E (tests/storage/ramtest.py, QEMU 3 GB: Z: 2 GB FAT32, swap file there, files read back; paging 1.4 GB through it crashed the machine once: open, 2026-12-15) |
 | CPU idle (HLT) | KEXIDLE.VXD, kexidle.exe | B I(36) E (host CPU 48%->7-10%) |
 | SpeedStep governor + Turbo Boost, CPU temperature | KEXIDLE.VXD, kexidle.exe, kexinfo | B I(42-43); needs hardware (QEMU has no EIST) |
 | Hardware report | kexinfo.exe (/reinstall, /ahci, /all) | B I E (RAM disk line from build 52) |

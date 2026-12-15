@@ -322,6 +322,10 @@ def mypal_page(a, exe, url, want, shot_name):
         if want in w or crash_box(a):
             break
     shot(shot_name)
+    if os.environ.get("MYPAL_MOZLOG") and G is not None:
+        # closed as a user closes it, so Mypal writes out its logs (killing loses them)
+        G.vm.key("alt-f4", 1)
+        time.sleep(20)
     a.kill("mypal.exe")
     time.sleep(5)
     return want in w and not crash_box(a), w

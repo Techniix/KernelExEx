@@ -227,6 +227,20 @@ Rules and procedures are in `CLAUDE.md`; this file is facts.
   scatter/gather list (8 bytes a page) ran past the packet; requests are now 64 KB at
   most. Still open: reads hang intermittently (the 4 KB file once, the 3 MB one again), as
   fs/exfat/DESIGN.md describes for open/read under load; writes not reached yet.
+- KEXRAM in QEMU (tests/storage/ramtest.py, 2026-12-15): with 2 GB there is no Z:, as
+  designed (KEXMEM's default limit is 1 GB; KEXRAM wants 1.125 GB above it: debug log
+  "limit=40000000 chunks=000000ff not enough unused RAM"). With 3 GB Z: is a 2 GB FAT32
+  drive with WIN386.SWP, files read back, and kexinfo names it. Z: gets its letter at
+  appy time, after kexguest may already answer (the test waits up to a minute).
+  memhog committing 1400 MB (Windows has 1 GB) crashed the machine after ~25 min: a text
+  screen of garbage, the CPU at C00528C2 with interrupts off. Open: not yet known whether
+  KEXRAM's paging or Windows 98 at 1 GB with a 1 GB swap file is to blame (same run with
+  the swap file on C: next).
+- Setup's "Recommended" (and /S) unticks every component in no install type
+  (SetCurInstType 0 in .onInit): the hardware report tool (kexinfo, KEXRES, KEXVBE),
+  CPU idle and VM integration had no SectionIn, so they were never installed by default
+  although the wizard listed them as default. The hardware report is in Recommended from
+  build 52; CPU idle and VM integration are marked optional (Full) as they behaved.
 ## Sound
 
 - WDM audio on 98 SE: PortCls; INF needs KS.Registration and WDMAUDIO.Registration;
