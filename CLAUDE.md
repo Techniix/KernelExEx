@@ -86,6 +86,9 @@ Every piece of work answers to these.
   display: `drivers/display/build_winvbe.sh`; Direct3D 8/9: `toolchain/build_wine9x.sh OUT`; usb-wdm-free: `toolchain/fetch_usbwdm.py`.
 - Installer: `toolchain/build_installer.py --core ... --net /home/claude/build/win9x --nsis
   /home/claude/build/nsis --out /home/claude/build/installer --testbuild N`.
+- Before publishing: `tests/release.sh` (MAKER=... for the stick test): kexbase, apptest,
+  audiotest, ntptest, installtest in QEMU and kexbase86 + apptest in 86Box, all PASS or
+  explained in the README section (README decision 1; added 2026-12-15).
 - Test builds: package in /home/claude/pkg/tbNN (copy the previous one, new README section
   on top), then `toolchain/publish_testbuild.py ZIP N "msg"`.
 - Tests: see the "Test rig" section of docs/WIN98.md.

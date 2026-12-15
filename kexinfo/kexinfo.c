@@ -54,6 +54,61 @@ static int has_cpuid(void)
 	return ((a ^ b) & 0x200000) != 0;
 }
 
+/* KEXRAM.VXD's RAM disk (the swap file in RAM above KEXMEM's limit): its letter, by
+   the volume label KEXRAM writes, its size, and whether Windows swaps there */
+static void ramdisk_info(void)
+{
+	char root[4] = "Z:\\", label[32], sys[16], path[MAX_PATH], ini[MAX_PATH];
+	DWORD serial, maxlen, flags;
+	int d;
+	for (d = 'Z'; d >= 'M'; d--)
+	{
+		int i;
+		root[0] = (char) d;
+		if (GetDriveTypeA(root) <= DRIVE_NO_ROOT_DIR)
+			continue;
+		label[0] = 0;
+		if (!GetVolumeInformationA(root, label, sizeof(label), &serial, &maxlen, &flags, sys, sizeof(sys)))
+			continue;
+		for (i = lstrlenA(label); i > 0 && label[i - 1] == ' '; i--)
+			label[i - 1] = 0;
+		if (lstrcmpiA(label, "KEXRAM SWAP") && lstrcmpiA(label, "KEXRAM"))
+		{
+			if (d == 'Z')
+				pf("RAM disk check: Z: has label \"%s\" (%s)\r\n", label, sys);
+			continue;
+		}
+		{
+			DWORD spc = 0, bps = 0, freec = 0, total = 0;
+			GetDiskFreeSpaceA(root, &spc, &bps, &freec, &total);   /* 98's clamp at 2 GB applies */
+			pf("RAM disk (KEXRAM): %c:, %s, %lu MB, %lu MB free", d, sys,
+			   (unsigned long) ((unsigned long long) spc * bps * total >> 20),
+			   (unsigned long) ((unsigned long long) spc * bps * freec >> 20));
+		}
+		wsprintfA(path, "%c:\\WIN386.SWP", d);
+		pf(", swap file there: %s", GetFileAttributesA(path) != 0xFFFFFFFF ? "yes" : "no");
+		GetWindowsDirectoryA(ini, sizeof(ini));
+		lstrcatA(ini, "\\SYSTEM.INI");
+		path[0] = 0;
+		GetPrivateProfileStringA("386Enh", "PagingDrive", "", path, sizeof(path), ini);
+		pf(" (SYSTEM.INI PagingDrive=%s)\r\n", path[0] ? path : "none");
+		return;
+	}
+	{
+		HKEY k;
+		char v[8];
+		DWORD n = sizeof(v), type;
+		int on = 0;
+		if (RegOpenKeyExA(HKEY_LOCAL_MACHINE, "Software\\KernelEx\\Components", 0, KEY_READ, &k) == ERROR_SUCCESS)
+		{
+			on = RegQueryValueExA(k, "KexRam", NULL, &type, (BYTE *) v, &n) == ERROR_SUCCESS && v[0] == '1';
+			RegCloseKey(k);
+		}
+		pf("RAM disk (KEXRAM): %s\r\n", on ? "installed, but no drive with its label (no RAM above the limit?)"
+		                                       : "not installed");
+	}
+}
+
 static void system_info(void)
 {
 	OSVERSIONINFOA ov;
@@ -128,8 +183,10 @@ static void system_info(void)
 				}
 			}
 		}
-		pf("KEXMEM (memory limit) in CONFIG.SYS: %s\r\n\r\n", found ? "yes" : "no");
+		pf("KEXMEM (memory limit) in CONFIG.SYS: %s\r\n", found ? "yes" : "no");
 	}
+	ramdisk_info();
+	put("\r\n");
 }
 
 /* ---------------- firmware ---------------- */

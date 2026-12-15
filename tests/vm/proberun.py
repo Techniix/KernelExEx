@@ -24,8 +24,9 @@ ROOT = Path(__file__).resolve().parents[2]
 SDK = Path("/home/claude/build/sdk")
 
 
-def build(name, plain98):
-    src = ROOT / "tests/apps" / f"{name}.c"
+def build(name, plain98, src=None, entry="_entrypoint"):
+    """a test program, freestanding (Windows 98's DLLs only): tests/apps/NAME.c, or SRC"""
+    src = Path(src) if src else ROOT / "tests/apps" / f"{name}.c"
     obj, exe = Path(f"/tmp/proberun-{name}.o"), Path(f"/tmp/proberun-{name}.exe")
     mi = (SDK / "MINGW_INCLUDE").read_text().strip()
     res = subprocess.run(["clang", "-print-resource-dir"], capture_output=True, text=True).stdout.strip()
@@ -35,7 +36,7 @@ def build(name, plain98):
                     "-o", str(obj)], check=True)
     sub = ["--subsystem", "windows:4.0", "--major-os-version", "4", "--minor-os-version", "0"] if plain98 \
         else ["--subsystem", "windows"]
-    subprocess.run(["ld.lld", "-m", "i386pe", *sub, "-e", "_entrypoint", str(obj), f"-L{SDK}/lib",
+    subprocess.run(["ld.lld", "-m", "i386pe", *sub, "-e", entry, str(obj), f"-L{SDK}/lib",
                     "-lkernel32", "-luser32", "-ladvapi32", "-lwsock32", "-lwinmm", "-o", str(exe)], check=True)
     return exe
 
