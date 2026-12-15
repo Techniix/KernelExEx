@@ -30,7 +30,7 @@ if want apt; then
     pkg-config libglib2.0-dev libpixman-1-dev libslirp-dev libusbredirparser-dev \
     libusbredirhost-dev libusb-1.0-0-dev zlib1g-dev scons gdb python3-pil imagemagick \
     cmake libsdl2-dev libfreetype-dev libpng-dev libopenal-dev libsndfile1-dev librtmidi-dev \
-    libslirp-dev libevdev-dev msitools unzip >/dev/null
+    libslirp-dev libevdev-dev msitools unzip exfatprogs ffmpeg >/dev/null
   pip install -q --break-system-packages pefile pillow
 fi
 
@@ -83,6 +83,17 @@ fi
 
 if want installer; then
   python3 "$ROOT/toolchain/build_installer.py" --core $B/core --net $B/win9x --nsis $B/nsis --out $B/installer
+fi
+
+if want qemu; then   # QEMU 8.2.2 with tests/vm/qemu-apic-reset.patch (docs/WIN98.md: start hang); tests/vm/rig.py uses it
+  [ -d $H/thirdparty/qemu-8.2.2 ] || git clone -q --depth 1 -b v8.2.2 https://github.com/qemu/qemu.git $H/thirdparty/qemu-8.2.2
+  cd $H/thirdparty/qemu-8.2.2
+  git apply --check "$ROOT/tests/vm/qemu-apic-reset.patch" 2>/dev/null && git apply "$ROOT/tests/vm/qemu-apic-reset.patch"
+  mkdir -p build && cd build
+  ../configure --python=/usr/bin/python3 --target-list=i386-softmmu --prefix=$B/qemu --enable-slirp --disable-docs \
+    --disable-werror --disable-gtk --disable-sdl --disable-vnc --disable-spice --disable-opengl --disable-tools >/dev/null
+  ninja >/dev/null && ninja install >/dev/null
+  cd "$ROOT"
 fi
 
 if want vm; then

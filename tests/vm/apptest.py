@@ -33,6 +33,12 @@ from guestvm import GuestVM  # noqa: E402
 
 APPS = Path("/home/claude/apps")
 BASE = os.environ.get("APPTEST_BASE", "/home/claude/vm/kexex-installed.img")
+# APPTEST_SOUND=1: an HD Audio device in the VM, its output captured; needs a base where
+# KernelExEx set the device up (tests/bench/audiotest.py --keep leaves one)
+SOUND = bool(os.environ.get("APPTEST_SOUND"))
+SOUND_WAV = Path("/tmp/apptest-sound.wav")
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "bench"))
+import wavcheck  # noqa: E402
 STILL_RUNNING = 0xFFFFFFFD
 APP = {
     "7zip": ("7z2606.exe", "https://github.com/ip7z/7zip/releases/download/26.06/7z2606.exe",
@@ -253,9 +259,9 @@ def net_servers():
                        + (["-an"] if n == "v.webm" else []) + [str(f)], check=True)
         media["/" + n] = f.read_bytes()
 
-    def video_page(src):
+    def video_page(src, muted=True):
         return (f"<html><head><title>KexVideo</title></head><body style='background:#202020'>"
-                f"<video id='v' src='{src}' autoplay muted width='320' height='240'></video>"
+                f"<video id='v' src='{src}' autoplay{' muted' if muted else ''} width='320' height='240'></video>"
                 "<script>var v=document.getElementById('v');"
                 "v.addEventListener('timeupdate',function(){if(v.currentTime>1)document.title='KexVideo '+(6*7);});"
                 "v.addEventListener('error',function(){document.title='KexVideo error '+(v.error?v.error.code:'?');});"
@@ -267,7 +273,10 @@ def net_servers():
             if self.path in media:
                 body, ctype = media[self.path], "video/webm"
             elif self.path in ("/video", "/avideo"):
-                body, ctype = video_page("/v.webm" if self.path == "/video" else "/av.webm"), "text/html"
+                # with a sound device the clip plays audibly (autoplay allowed by the test's
+                # pref, see test_mypal); without one it stays muted as before
+                body, ctype = video_page("/v.webm" if self.path == "/video" else "/av.webm",
+                                         muted=not (SOUND and self.path == "/avideo")), "text/html"
             else:
                 body, ctype = None, "text/html"
             if body is not None:
@@ -357,6 +366,9 @@ def test_mypal(a):
                 '{"policies": {"Certificates": {"Install": ["C:\\\\KEXCA.PEM"]}}}\n')
             a.run("C:\\COMMAND.COM /C MD C:\\MYPAL\\DISTRIBUTION", timeout_ms=30000)
             a.put("/tmp/apptest-policies.json", "C:\\MYPAL\\distribution\\policies.json")
+            if SOUND:   # Firefox 68 blocks audible autoplay by default; this test's page needs it
+                a.run("C:\\COMMAND.COM /C MD C:\\MYPAL\\DEFAULTS\\PREF", timeout_ms=30000)
+                a.put(b'pref("media.autoplay.default", 0);\r\n', "C:\\MYPAL\\defaults\\pref\\kextest.js")
             Path("/tmp/apptest-hosts").write_bytes(b"127.0.0.1 localhost\r\n10.0.2.2 kextest.lan\r\n")
             a.put("/tmp/apptest-hosts", "C:\\WINDOWS\\HOSTS")
             ok, w = mypal_page(a, exe, "http://10.0.2.2:8780/", "KexNet 42", "mypal-http")
@@ -365,8 +377,14 @@ def test_mypal(a):
             check("Mypal 68 loads an https page (TLS, local CA)", ok, w[:1500])
             ok, w = mypal_page(a, exe, "http://10.0.2.2:8780/video", "KexVideo 42", "mypal-video")
             check("Mypal 68 plays a VP8 video (WebM)", ok, w[:1500])
+            before = SOUND_WAV.stat().st_size if SOUND and SOUND_WAV.exists() else 0
             ok, w = mypal_page(a, exe, "http://10.0.2.2:8780/avideo", "KexVideo 42", "mypal-avideo")
-            check("Mypal 68 plays a VP8 + Vorbis video (no sound card in the VM)", ok, w[:1500])
+            check("Mypal 68 plays a VP8 + Vorbis video" + ("" if SOUND else " (no sound card in the VM)"),
+                  ok, w[:1500])
+            if SOUND:   # the clip's sound is a 440 Hz sine: did it reach the speakers?
+                time.sleep(10)
+                good, got = wavcheck.has_tone(SOUND_WAV, before)
+                check(f"Mypal 68: the video's sound comes out of the HD Audio device {got}", good)
         finally:
             stop()
         if os.environ.get("MYPAL_MOZLOG"):   # Mozilla's own log (MOZ_LOG) of both processes
@@ -638,6 +656,10 @@ def main():
     cpu = next((x.split("=", 1)[1] for x in sys.argv if x.startswith("--cpu=")),
                "core2duo" if ("sdl2" in which or "mypal" in which) else "pentium2")
     extra = ["-debugcon", "file:/tmp/apptest-debugcon.log"] if os.environ.get("KEXDBG") else []
+    if SOUND:   # QEMU's HD Audio with an output codec captured to a WAV file
+        SOUND_WAV.unlink(missing_ok=True)
+        extra += ["-audiodev", f"wav,id=snd0,path={SOUND_WAV}", "-device", "intel-hda",
+                  "-device", "hda-output,audiodev=snd0"]
     if os.environ.get("APPTEST_GDB"):   # QEMU's gdb stub on this TCP port (Windows keeps running)
         extra += ["-gdb", f"tcp:127.0.0.1:{os.environ['APPTEST_GDB']}"]
     env = None

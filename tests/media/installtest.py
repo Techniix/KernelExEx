@@ -31,6 +31,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 sys.path.insert(0, str(ROOT / "tests/vm"))
 from mkbase import Monitor, desktop_shown, page_signature  # noqa: E402
+import rig  # noqa: E402
 
 ISO = "/home/claude/w98/win98se.iso"
 KEY = Path("/home/claude/w98/productkey.txt").read_text().strip()
@@ -56,7 +57,7 @@ def qemu(drives, tag):
     mon = W / f"{tag}.sock"
     if mon.exists():
         mon.unlink()
-    cmd = ["qemu-system-i386", "-M", "pc", "-cpu", CPU, "-m", MEM, "-rtc", "base=localtime",
+    cmd = [rig.QEMU, "-M", "pc", "-cpu", CPU, "-m", MEM, "-rtc", "base=localtime",
            "-vga", "cirrus", "-nic", "user,model=pcnet", "-display", "none",
            "-monitor", f"unix:{mon},server,nowait"]
     for i, d in enumerate(drives):

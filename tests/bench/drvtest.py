@@ -26,6 +26,9 @@ import sys
 import time
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "vm"))
+import rig  # noqa: E402
+
 ROOT = Path(__file__).resolve().parents[2]
 VM = Path(os.environ.get("VM_DIR", "/home/claude/vm"))
 BASE = Path(os.environ.get("VM_BASE", str(VM / "net-pci.img")))
@@ -339,9 +342,12 @@ class Vm:
                 # before its monitor is ready, and a command cut off by the close
                 self._prompt(s)
                 s.sendall((line + "\n").encode())
-                self._prompt(s)
+                out = self._prompt(s)
                 s.close()
-                return
+                # the command's output (echo and prompt removed), for those that print
+                text = out.decode("latin-1", "replace").replace("\r", "")
+                text = text.split("\n", 1)[1] if "\n" in text else ""
+                return text.rsplit("(qemu)", 1)[0]
             except OSError:
                 time.sleep(0.5)
 
@@ -489,7 +495,7 @@ def main():
         # as setup does: without the driver index Windows reads every INF again
         for n in ("DRVIDX.BIN", "DRVDATA.BIN"):
             subprocess.run(["mdel", "-i", f"{raw}@@{OFF}", f"::/WINDOWS/INF/{n}"], capture_output=True)
-    qemu = [case.get("qemu_bin", "qemu-system-i386"), "-M", "pc", "-cpu", "pentium2", "-m", "256", "-rtc", "base=localtime",
+    qemu = [case.get("qemu_bin", rig.QEMU), "-M", "pc", "-cpu", "pentium2", "-m", "256", "-rtc", "base=localtime",
             "-drive", f"file={raw},format=raw,if=ide,index=0", "-boot", "c", "-vga", "cirrus",
             "-nic", case.get("nic", "user,model=pcnet"), "-display", "none", "-monitor", f"unix:{sock},server,nowait",
             # append: a power cycle starts QEMU again with the same log

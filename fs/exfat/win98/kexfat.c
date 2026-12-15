@@ -168,15 +168,31 @@ static void ifs_yield(void)
 
 static int ios_rw1(struct kvol *v, ULONG func, ULONG sector, ULONG count, void *buf, USHORT *st);
 
+/* Sectors per IOS request. IOS writes the request's scatter/gather list (8 bytes a
+   page) into our packet after the IOR, which has room for some hundreds of entries:
+   a 3 MB file read in one request ran past the packet's page and the machine hung
+   (tests/storage/exfattest.py, 2026-12-15). 64 KB is what VFAT itself sends at most. */
+#define IOS_MAX_SECTORS 128
+
 static int ios_rw(struct kvol *v, ULONG func, ULONG sector, ULONG count, void *buf)
 {
 	USHORT st;
-	int r = ios_rw1(v, func, sector, count, buf, &st);
-	if (r && st == IORS_UNCERTAIN_MEDIA)
+	int r = 0;
+	do
 	{
-		ios_rw1(v, IOR_MEDIA_CHECK_RESET, 0, 0, NULL, &st);
-		r = ios_rw1(v, func, sector, count, buf, &st);
-	}
+		ULONG n = count > IOS_MAX_SECTORS ? IOS_MAX_SECTORS : count;
+		r = ios_rw1(v, func, sector, n, buf, &st);
+		if (r && st == IORS_UNCERTAIN_MEDIA)
+		{
+			ios_rw1(v, IOR_MEDIA_CHECK_RESET, 0, 0, NULL, &st);
+			r = ios_rw1(v, func, sector, n, buf, &st);
+		}
+		if (!buf)
+			break;   /* a request without data (the media check) is sent once */
+		sector += n;
+		count -= n;
+		buf = (UCHAR *) buf + n * 512;
+	} while (!r && count);
 	return r;
 }
 

@@ -174,6 +174,19 @@ static int query(const char *host, long long *offset, long long *rtt)
 	return 1;
 }
 
+/* a signed millisecond count for the log: "%ld ms" cast the 64-bit value to 32
+   bits, so a correction of years (a dead CMOS battery) was logged as a wrapped,
+   wrong number (ntptest, 2026-12-15) */
+static const char *ms_text(long long v, char *buf, int size)
+{
+	unsigned long long a = v < 0 ? (unsigned long long) -v : (unsigned long long) v;
+	if (a < 1000000)
+		w9x_snprintf(buf, size, "%s%lu ms", v < 0 ? "-" : "", (unsigned long) a);
+	else
+		w9x_snprintf(buf, size, "%s%lu s", v < 0 ? "-" : "", (unsigned long) (a / 1000));
+	return buf;
+}
+
 static void sort(long long *v, int n)
 {
 	int i, j;
@@ -228,7 +241,9 @@ static int sync_once(void)
 	for (i = 0; i < n; i++)
 		if (query(name[i], &off[good], &rtt))
 		{
-			logf("%s: offset %ld ms, round trip %ld ms", name[i], (long) off[good], (long) rtt);
+			char b1[32], b2[32];
+			logf("%s: offset %s, round trip %s", name[i], ms_text(off[good], b1, sizeof(b1)),
+			     ms_text(rtt, b2, sizeof(b2)));
 			good++;
 		}
 	if (good < 2)
@@ -253,13 +268,14 @@ static int sync_once(void)
 	}
 	if (median > -500 && median < 500)
 	{
-		logf("clock is right (off by %ld ms)", (long) median);
+		logf("clock is right (off by %ld ms)", (long) median);   /* under 500 ms here */
 		return 1;
 	}
 	if ((median > (long long) BIG_STEP_S * 1000 || median < -(long long) BIG_STEP_S * 1000) &&
 	    now_ms() / 1000 >= (long long) KEXNTP_BUILD_EPOCH)
 	{
-		logf("correction of %ld s refused: more than a day and the clock looks plausible", (long) (median / 1000));
+		char b[32];
+		logf("correction of %s refused: more than a day and the clock looks plausible", ms_text(median, b, sizeof(b)));
 		return 0;
 	}
 	if (!set_ms(now_ms() + median))
@@ -267,7 +283,10 @@ static int sync_once(void)
 		logf("SetSystemTime failed (%lu)", GetLastError());
 		return 0;
 	}
-	logf("clock corrected by %ld ms", (long) median);
+	{
+		char b[32];
+		logf("clock corrected by %s", ms_text(median, b, sizeof(b)));
+	}
 	return 1;
 }
 

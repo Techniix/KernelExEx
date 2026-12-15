@@ -10,7 +10,7 @@
   4. Windows restarted twice more, the tone again each time: a sound driver must keep
      working after restarts (drvtest's hda case found no sound device after one).
 
-usage: audiotest.py [SETUP.EXE] [--codec=hda-output|hda-duplex|hda-micro] [--debug]
+usage: audiotest.py [SETUP.EXE] [--codec=hda-output|hda-duplex|hda-micro] [--debug] [--keep] [--base=IMG]
 
 --debug: kexhda built with its port-0xE9 log (QEMU -debugcon into /tmp/audiotest/hda.log)
 replaces the installed one, Windows starts with WIN /B (C:\\BOOTLOG.TXT), and the disk is
@@ -25,6 +25,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "vm"))
 from guestvm import GuestVM  # noqa: E402
 import proberun  # noqa: E402
+import wavcheck  # noqa: E402
 
 setup = next((a for a in sys.argv[1:] if not a.startswith("--")), "/home/claude/build/installer/KernelExEx-setup.exe")
 codec = next((a.split("=", 1)[1] for a in sys.argv if a.startswith("--codec=")), "hda-output")
@@ -39,33 +40,10 @@ def check(name, ok, detail=""):
     print(("PASS " if ok else "FAIL ") + name + ("" if ok else f": {detail}"), flush=True)
 
 
-def tone_from(offset):
-    """what the capture holds after byte offset: (peak, main frequency, largest left/right
-    difference) of its loud part. The probe plays 440 Hz with both channels equal; a
-    garbled stream (wrong buffer, format, position) shows another frequency or unequal
-    channels even when it is loud. QEMU's WAV capture only grows while a stream runs."""
-    import numpy as np
-    if not wav.exists():
-        return 0, 0, 0
-    d = wav.read_bytes()
-    ch, rate = struct.unpack("<HI", d[22:28])
-    s = d[max(offset, 44):]
-    x = np.frombuffer(s[:len(s) // (2 * ch) * 2 * ch], dtype="<i2").reshape(-1, ch).astype(float)
-    if len(x) < rate // 10:
-        return 0, 0, 0
-    loud = np.flatnonzero(np.abs(x[:, 0]) > 2000)
-    if len(loud) < rate // 10:
-        return int(np.abs(x).max()), 0, 0
-    t = x[loud[0]:loud[-1] + 1]
-    f = np.abs(np.fft.rfft(t[:, 0] * np.hanning(len(t))))
-    hz = float(np.fft.rfftfreq(len(t), 1 / rate)[np.argmax(f)])
-    lr = float(np.abs(t[:, 0] - t[:, -1]).max())
-    return int(np.abs(t).max()), round(hz), int(lr)
-
-
-def play(a, tag):
+def run_probe(a, args=""):
+    """run sndprobe, wait until QEMU's capture stops growing: (exit, report, capture offset)"""
     before = wav.stat().st_size if wav.exists() else 0
-    code, _ = a.run("C:\\SNDPROBE.EXE", timeout_ms=90000)
+    code, _ = a.run("C:\\SNDPROBE.EXE" + args, timeout_ms=90000)
     txt = a.get("C:\\SNDPROBE.TXT").decode("cp1252", "replace") if code != 0xFFFFFFFD else ""
     last, t1 = -1, time.time()
     while time.time() - t1 < 30:   # QEMU writes the capture as the stream runs: wait until it stops
@@ -74,10 +52,42 @@ def play(a, tag):
             break
         last = n
         time.sleep(3)
-    pk, hz, lr = tone_from(before)
+    return code, txt, before
+
+
+def quiet():
+    """wait until QEMU's capture stops growing (Windows' start-up sound has ended)"""
+    last, t1 = -1, time.time()
+    while time.time() - t1 < 60:
+        n = wav.stat().st_size if wav.exists() else 0
+        if n == last:
+            return
+        last = n
+        time.sleep(4)
+
+
+def play(a, tag):
+    quiet()
+    # silence first: it must come out silent (stale buffer data would be heard as clicks)
+    code, txt, before = run_probe(a, " /silence")
+    pk = wavcheck.tone_from(wav, before)[0]
+    check(f"{tag}: one second of silence comes out silent (peak {pk})", code == 0 and pk < 300, f"exit {code:#x}")
+    code, txt, before = run_probe(a)
+    pk, hz, lr = wavcheck.tone_from(wav, before)
     print(txt.strip(), flush=True)
     check(f"{tag}: a sound device, and the 440 Hz tone reaches the speakers (peak {pk}, {hz} Hz, L/R diff {lr})",
           code == 0 and pk > 4000 and 430 <= hz <= 450 and lr < pk // 10, f"exit {code:#x}")
+    # as Firefox's cubeb plays: float samples (WAVE_FORMAT_EXTENSIBLE), short buffers, callbacks
+    code, txt, before = run_probe(a, " /cubeb")
+    pk, hz, lr = wavcheck.tone_from(wav, before)
+    print(txt.strip(), flush=True)
+    check(f"{tag}: the tone as Firefox plays sound (float, 4 short buffers): peak {pk}, {hz} Hz, L/R diff {lr}",
+          code == 0 and pk > 4000 and 430 <= hz <= 450 and lr < pk // 10, f"exit {code:#x}")
+    code, txt, before = run_probe(a, " /cubeb /mono")
+    pk, hz, lr = wavcheck.tone_from(wav, before)
+    print(txt.strip(), flush=True)
+    check(f"{tag}: the same in mono (a mono clip): peak {pk}, {hz} Hz, L/R diff {lr}",
+          code == 0 and pk > 3000 and 430 <= hz <= 450, f"exit {code:#x}")
 
 
 def debug_start(a):
@@ -106,7 +116,14 @@ if DEBUG:
     # appended, so the log survives the power cycles of QEMU's first-start hang
     extra += ["-chardev", f"file,id=hdalog,path={W / 'hda.log'},append=on", "-device", "isa-debugcon,chardev=hdalog"]
 t0 = time.time()
-with GuestVM(str(W / "vm"), files=files, extra=extra, wizards=True, keep=DEBUG) as g:   # the first start asks for the new PCI card: Next ... Finish
+BASE = next((x.split("=", 1)[1] for x in sys.argv if x.startswith("--base=")), None)
+if BASE:   # --base=IMG: KernelExEx and the device already set up there (an earlier --keep): plays only
+    with GuestVM(str(W / "vm"), base=BASE, files={str(probe): "C:\\SNDPROBE.EXE"}, extra=extra, wizards=True) as g:
+        play(g.agent, "on " + Path(BASE).name)
+    print(f"{time.time() - t0:.0f} s")
+    print("PASS" if all(results) else "FAIL")
+    sys.exit(0 if all(results) else 1)
+with GuestVM(str(W / "vm"), files=files, extra=extra, wizards=True, keep=DEBUG or "--keep" in sys.argv) as g:   # the first start asks for the new PCI card: Next ... Finish
     a = g.wait_agent()
     a.codepage = "cp1252"
     code, _ = a.run("C:\\KEXSETUP.EXE /S", timeout_ms=1200000)

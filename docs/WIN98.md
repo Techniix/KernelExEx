@@ -220,7 +220,13 @@ Rules and procedures are in `CLAUDE.md`; this file is facts.
 - SDHCI: one command per physical piece; SDMA boundary 512 KB; Ricoh needs the internal
   clock on for a reset and no full reset with an empty slot. QEMU 8.2 cannot resume SDMA
   after a boundary stop (QEMU master can).
-
+- exFAT in Windows (tests/storage/exfattest.py, QEMU, 2026-12-15): setup /S /EXFAT, a
+  type-07 partition on a second IDE disk gets a letter after the restart; DIR with long
+  names and small files (26 B, a non-ASCII name, 4 KB in a subfolder) read back right.
+  Reading a 3 MB file hung the guest: KEXFAT sent it as one IOS request and IOS's
+  scatter/gather list (8 bytes a page) ran past the packet; requests are now 64 KB at
+  most. Still open: reads hang intermittently (the 4 KB file once, the 3 MB one again), as
+  fs/exfat/DESIGN.md describes for open/read under load; writes not reached yet.
 ## Sound
 
 - WDM audio on 98 SE: PortCls; INF needs KS.Registration and WDMAUDIO.Registration;
@@ -240,13 +246,32 @@ Rules and procedures are in `CLAUDE.md`; this file is facts.
   (kexhda.sys already in SYSTEM32\DRIVERS before the restart).
 - Checking sound by peak alone was fooled by the garbled stream: audiotest measures the
   loudest 0.2 s for 440 Hz (zero crossings) and equal channels.
-
+- Win98 SE's KMIXER faults (exception 0E in KMIXER(06)+A5A0, the machine stops) when a
+  program plays **mono 32-bit float** (WAVE_FORMAT_IEEE_FLOAT or EXTENSIBLE float, any
+  channel mask) through a WDM device: tests/apps/sndprobe.c /cubeb /mono, kexhda in QEMU.
+  Mono 16-bit with mask 4 (front centre) plays right; **mono with mask 0 plays silence**;
+  stereo float (tag 3 or EXTENSIBLE) plays right. Firefox's cubeb (winmm backend) opens
+  float in EXTENSIBLE with the clip's channel count: Mypal's video with mono Vorbis sound
+  stalls at its first frame. Every waveOut format is accepted by WAVE_FORMAT_QUERY.
+- sndprobe /silence: one second of zeros must stay silent (peak under 300 in the capture;
+  Windows' start-up sound must have ended first: audiotest waits for the capture to stop
+  growing).
 ## Networking (NDIS + kexbsd)
 
 - A new network adapter makes Windows bind TCP/IP and ask for another restart; ping only
   after that restart.
 - QEMU user networking: gateway 10.0.2.2 answers ping.
-
+- Setup with an RTL8139 already in the machine (QEMU rtl8139 and 86Box RTL8139C+,
+  2026-12-15): setup chooses KexRl and kexinfo /reinstall has Windows meet the card again;
+  the wizard finds "Realtek RTL8139/810x Fast Ethernet" in INF\KernelExExkexrl.inf, copies
+  the network components from the CD (DHCPCSVC.DLL ...) and ends with "Windows was unable to
+  install ... Error code 137"; the card stays at problem 28. Open (tests/vm/drv86.py rl).
+- kexntp (tests/net/ntptest.py, QEMU, 2026-12-15): with tests/net/ntpserver.py at
+  10.0.2.2 and kextest.lan, kexntp /once corrects 5 minutes, refuses a server 3 days ahead
+  while the clock looks plausible, changes nothing with one server answering, and corrects
+  a clock in 2001 by the big step. Its log printed 64-bit offsets as 32-bit (a 26-year step
+  showed as -1353153435 ms): fixed (ms_text). Windows 98 under TCG on a busy host loses a
+  second or two between runs (ticks), so "in step" allows 2 s.
 ## Applications (tests/vm/apptest.py)
 
 - 7-Zip 26.06 (x86, the official installer): installs silently (`/S /D=`); 7z.exe, 7zG.exe
@@ -574,7 +599,22 @@ Rules and procedures are in `CLAUDE.md`; this file is facts.
 - QEMU's usb-serial is an FTDI FT232R (0403:6001); with usbcom it is COM3 (bench usbcom case,
   2026-12-01). `-usb` (PIIX3 UHCI) is new hardware on the base image: Windows' own USB
   driver installs first (needs the CD), then the device's wizard.
-
+- **The start hang, explained (2026-12-15).** Windows 98's VMM turns the local APIC off
+  (IA32_APIC_BASE bit 11) at every start; QEMU 8.2 then clears the CPUID APIC bit and
+  keeps it clear across a reset, while the reset turns the APIC back on. SeaBIOS, seeing
+  no APIC in CPUID, skips its APIC setup (LINT0 as ExtINT), and the enabled APIC with LINT0
+  masked drops every PIC interrupt: VTD's timer loop at C0053Bxx waits for ticks for ever
+  (hang report: IF=1 between calls, PIC IRR=03 never acknowledged; `info lapic` LVT0
+  masked; QEMU trace: SeaBIOS writes LVT0=8700 only at the cold start). Not ours: it hit
+  before KernelExEx too (Windows Setup's restarts). Fix for the rig: QEMU 8.2.2 built
+  with tests/vm/qemu-apic-reset.patch (setup_env.sh step qemu, /home/claude/build/qemu),
+  used by GuestVM, drvtest, mkbase and installtest through tests/vm/rig.py: 6 restarts
+  with HD Audio, none hung (each had before); restarts take ~30 s.
+- The "Windows protection error" at a start came after such a hang's power cycle (twice
+  in audiotest): the unclean stop, not a driver.
+- GuestVM writes WORK/hangN.txt at every power cycle (registers, PIC, local APIC, code
+  bytes at EIP and before each return address on the stack, and WORK/hangN-trace.log
+  if the run has a QEMU -D trace).
 ## 86Box (tests/vm/box86.py)
 
 - Built from source (master, 2026-12-13: -DAUTOMATION=ON -DGDBSTUB=ON -DVNC=ON, Qt 6,

@@ -29,6 +29,9 @@ import sys
 import time
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import rig  # noqa: E402
+
 HERE = Path(__file__).resolve().parent
 OFF = 32256
 
@@ -395,7 +398,7 @@ def main():
     mon = str(work / "mon.sock")
     if os.path.exists(mon):
         os.remove(mon)
-    q = subprocess.Popen(["qemu-system-i386", "-M", "pc", "-cpu", "pentium2", "-m", "256",
+    q = subprocess.Popen([rig.QEMU, "-M", "pc", "-cpu", "pentium2", "-m", "256",
                           "-rtc", "base=localtime", "-drive", f"file={disk},format=raw,if=ide,index=0",
                           "-drive", f"file={fl},format=raw,if=floppy", "-boot", "order=c,once=a",
                           "-nic", "user,model=pcnet", "-cdrom", a.cd, "-vga", "cirrus",

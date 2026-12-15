@@ -2788,6 +2788,18 @@ Function .onInit
   ${IfNot} ${Errors}
     !insertmacro SelectSection ${SECKEXMEMA}
   ${EndIf}
+  ;/EXFAT, /ATA: also "exFAT drives" and "Disks over 128 GB" (unattended installs and
+  ;tests; both stay unticked in the wizard)
+  ClearErrors
+  ${GetOptions} $0 "/EXFAT" $1
+  ${IfNot} ${Errors}
+    !insertmacro SelectSection ${SECKEXFAT}
+  ${EndIf}
+  ClearErrors
+  ${GetOptions} $0 "/ATA" $1
+  ${IfNot} ${Errors}
+    !insertmacro SelectSection ${SECKEXATA}
+  ${EndIf}
   ;/RES: also "Native panel resolution for Intel graphics"
   ClearErrors
   ${GetOptions} $0 "/RES" $1

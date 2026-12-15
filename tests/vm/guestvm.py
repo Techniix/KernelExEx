@@ -23,6 +23,8 @@ sys.path.insert(0, str(ROOT / "tools"))
 sys.path.insert(0, str(ROOT / "tests" / "bench"))
 from kexguest_host import Agent  # noqa: E402
 from drvtest import Vm  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import rig  # noqa: E402
 
 VMDIR = Path("/home/claude/vm")
 BASE = VMDIR / "settled-cirrus-pcnet.img"
@@ -34,7 +36,7 @@ def mt(*a):
 
 
 class GuestVM:
-    def __init__(self, work, base=BASE, qemu="qemu-system-i386", extra=(), files=None, run=None, cpu="pentium2",
+    def __init__(self, work, base=BASE, qemu=None, extra=(), files=None, run=None, cpu="pentium2",
                  mem=256, keep=False, drivers=None, wizards=False, env=None):
         self.work = Path(work)
         self.work.mkdir(parents=True, exist_ok=True)
@@ -73,7 +75,7 @@ class GuestVM:
         for s in (self.mon, self.kxg):
             if os.path.exists(s):
                 os.remove(s)
-        self.args = [qemu, "-M", "pc", "-cpu", cpu, "-m", str(mem), "-rtc", "base=localtime",
+        self.args = [qemu or rig.QEMU, "-M", "pc", "-cpu", cpu, "-m", str(mem), "-rtc", "base=localtime",
                                    "-drive", f"file={self.disk},format=raw,if=ide,index=0", "-nic", "user,model=pcnet",
                                    "-cdrom", "/home/claude/w98/win98se.iso", "-boot", "c", "-vga", "cirrus",
                                    "-display", "none", "-monitor", f"unix:{self.mon},server,nowait",
@@ -91,6 +93,36 @@ class GuestVM:
         self.q = subprocess.Popen(self.args, stdout=subprocess.DEVNULL, stderr=open(self.work / "qemu.err", "ab"),
                                   start_new_session=True)
         time.sleep(1)
+
+    def hang_report(self):
+        """what the CPU sits in at a start hang, kept beside the VM for later study
+        (registers, both PICs, the code around EIP): returns the file name"""
+        self.hangs = getattr(self, "hangs", 0) + 1
+        f = Path(self.work) / f"hang{self.hangs}.txt"
+        out = []
+        # code bytes rather than x/i: QEMU builds without a disassembler print none
+        for c in ("info registers", "info pic", "info lapic", "x/64xb $eip-32", "x/16xw $esp", "info irq"):
+            try:
+                out.append(f"### {c}\n{self.vm.cmd(c)}")
+            except Exception as e:   # a report must not stop the power cycle
+                out.append(f"### {c}: {e}")
+        # the callers: code before each return address on the stack (VMM's own code
+        # lives at C0000000-C00FFFFF)
+        import re
+        stack = next((o for o in out if o.startswith("### x/16xw")), "")
+        for w in re.findall(r"0x(c00[0-9a-f]{5})\b", stack)[:4]:
+            try:
+                out.append(f"### caller before {w}\n" + self.vm.cmd(f"x/64xb 0x{int(w, 16) - 48:x}"))
+            except Exception as e:
+                out.append(f"### caller {w}: {e}")
+        f.write_text("\n".join(out))
+        # a QEMU trace (-D WORK/trace.log) of the hung start, before the power cycle
+        # starts a new one over it
+        tr = Path(self.work) / "trace.log"
+        if tr.exists():
+            import shutil
+            shutil.copy(tr, Path(self.work) / f"hang{self.hangs}-trace.log")
+        return str(f)
 
     def power_cycle(self):
         """switch the VM off and on (the disk marked clean first), as a user would"""
@@ -119,7 +151,7 @@ class GuestVM:
                 self.vm.key("1", 0.5)
                 self.vm.key("ret", 1)
             elif time.time() - t0 > 120 and self.hung_at_start():
-                print("first-start hang: power cycle")
+                print("first-start hang: power cycle", self.hang_report(), flush=True)
                 self.power_cycle()
                 t0 = time.time()
                 continue

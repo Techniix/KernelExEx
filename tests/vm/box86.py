@@ -333,6 +333,14 @@ class Box86:
             if self.text_has("Press F1"):   # a fresh NVRAM: "CMOS checksum error, Press F1"
                 self.key(0x3B)
             if wizards and time.time() - t0 > 240 and time.time() - last_key > 60:
+                # keep what each Enter answered: a wizard that went wrong is seen afterwards
+                shots = self.work / "shots"
+                shots.mkdir(exist_ok=True)
+                self.nshot = getattr(self, "nshot", 0) + 1
+                try:
+                    shutil.copy(self.work / "now.png", shots / f"w{self.nshot:03d}.png")
+                except OSError:
+                    pass
                 self.key(0x1C)   # Enter: Next/Finish in the wizards, OK in "restart now?"
                 last_key = time.time()
             time.sleep(5)
