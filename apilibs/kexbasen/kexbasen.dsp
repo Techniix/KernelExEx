@@ -335,6 +335,10 @@ SOURCE=.\winmm\_winmm_apilist.h
 
 SOURCE=.\winmm\uniwinmm.c
 # End Source File
+# Begin Source File
+
+SOURCE=.\winmm\wavefix.c
+# End Source File
 # End Group
 # Begin Group "ws2_32"
 
