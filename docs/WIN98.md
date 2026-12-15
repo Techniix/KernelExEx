@@ -253,6 +253,10 @@ Rules and procedures are in `CLAUDE.md`; this file is facts.
   stereo float (tag 3 or EXTENSIBLE) plays right. Firefox's cubeb (winmm backend) opens
   float in EXTENSIBLE with the clip's channel count: Mypal's video with mono Vorbis sound
   stalls at its first frame. Every waveOut format is accepted by WAVE_FORMAT_QUERY.
+  kexbasen's winmm now plays mono float as 16-bit and gives maskless mono a centre mask
+  (apilibs/kexbasen/winmm/wavefix.c; audiotest mono PASS). Mypal's mono-sound video still
+  stalls with no sound reaching the device (apptest APPTEST_SOUND, 2026-12-15): open; its
+  cubeb log is lost when the test kills Mypal (MOZ_LOG "sync" did not help).
 - sndprobe /silence: one second of zeros must stay silent (peak under 300 in the capture;
   Windows' start-up sound must have ended first: audiotest waits for the capture to stop
   growing).
@@ -265,7 +269,10 @@ Rules and procedures are in `CLAUDE.md`; this file is facts.
   2026-12-15): setup chooses KexRl and kexinfo /reinstall has Windows meet the card again;
   the wizard finds "Realtek RTL8139/810x Fast Ethernet" in INF\KernelExExkexrl.inf, copies
   the network components from the CD (DHCPCSVC.DLL ...) and ends with "Windows was unable to
-  install ... Error code 137"; the card stays at problem 28. Open (tests/vm/drv86.py rl).
+  install ... Error code 137"; the card stays at problem 28. A second kexinfo /reinstall
+  and restart then installs it (QEMU: no problem, rl0 attached, ping answers), so the first
+  install fails in the network part (it was copying TCP/IP files from the CD when it
+  failed), not in our INF. Open: why the first one fails (tests/vm/drv86.py rl).
 - kexntp (tests/net/ntptest.py, QEMU, 2026-12-15): with tests/net/ntpserver.py at
   10.0.2.2 and kextest.lan, kexntp /once corrects 5 minutes, refuses a server 3 days ahead
   while the clock looks plausible, changes nothing with one server answering, and corrects
